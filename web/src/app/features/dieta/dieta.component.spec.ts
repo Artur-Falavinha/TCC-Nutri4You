@@ -125,7 +125,7 @@ describe('DietaComponent', () => {
         { provide: ClinicoService, useValue: { historico: () => of({ consultas: [], avaliacoes: [] }) } },
         { provide: AnamneseService, useValue: { get: () => of({ paciente, versao: 1, status: 'FINALIZADA',
             respostas: { weight: 72.5, height: 1.75, physicalActivity: 'Sim', weeklyFrequency: '3 vezes por semana', intensity: 'Moderada' },
-            rascunho: null, finalizadaEm: '2026-01-01T12:00:00Z', atualizadaEm: '2026-01-01T12:00:00Z' })
+            preenchimentoAnterior: null, observacoesNutricionista: null, finalizadaEm: '2026-01-01T12:00:00Z', atualizadaEm: '2026-01-01T12:00:00Z' })
         } },
         { provide: DietaService, useValue: dieta }
       ]
@@ -724,6 +724,29 @@ describe('DietaComponent', () => {
     expect(component.percentuaisCalculados?.proteinas).toBe(23.2);
     const percentuais = component.percentuaisCalculados!;
     expect(percentuais.proteinas + percentuais.carboidratos + percentuais.gorduras).toBe(100);
+  });
+
+  it('preserva a TMB e exige escolha do fator para calcular GET quando a anamnese é parcial', () => {
+    if (!component.anamnese) throw new Error('Anamnese de teste não carregada.');
+    component.anamnese.respostas = { weight: 72.5, height: 1.75 };
+    component.fatorAtividade = null;
+    component.abrirNovoRascunho();
+    component.form.metas.kcal = 1800;
+
+    expect(component.referenciaEnergetica?.tmb).toBeGreaterThan(0);
+    expect(component.referenciaEnergetica?.faSugerido).toBeNull();
+    expect(component.referenciaEnergetica?.get).toBeNull();
+    component.usarGetComoMeta();
+    expect(component.form.metas.kcal).toBe(1800);
+
+    component.anamnese.respostas['physicalActivity'] = 'Sim';
+    expect(component.referenciaEnergetica?.faSugerido).toBeNull();
+    component.atualizarFatorAtividade('1.375');
+    const get = component.referenciaEnergetica?.get;
+    if (get == null) throw new Error('GET indisponível após escolher o fator.');
+    expect(get).toBeGreaterThan(0);
+    component.usarGetComoMeta();
+    expect(component.form.metas.kcal).toBe(get);
   });
 
   it('exibe as metas diárias com o percentual em destaque e as gramas como valor secundário', () => {

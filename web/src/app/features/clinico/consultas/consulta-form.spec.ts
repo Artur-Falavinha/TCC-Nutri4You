@@ -76,6 +76,12 @@ describe('ConsultaForm', () => {
     expect(form.medidas.peso).toBe('72,5');
     expect(form.medidas.altura).toBe('168');
   });
+
+  it('mantém peso e altura em branco com referências ausentes da anamnese', () => {
+    form.preencherDaAnamnese({ weight: null });
+    expect(form.medidas.peso).toBe('');
+    expect(form.medidas.altura).toBe('');
+  });
   const pregas = ['pregaPeitoral', 'pregaAxilarMedia', 'pregaTricipital', 'pregaSubescapular',
     'pregaAbdominal', 'pregaSuprailiaca', 'pregaCoxa'] as const;
 

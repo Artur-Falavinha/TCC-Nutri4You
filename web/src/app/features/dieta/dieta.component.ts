@@ -48,8 +48,8 @@ interface ReferenciaEnergetica {
   alturaCm: number;
   idade: number;
   tmb: number;
-  faSugerido: number;
-  get: number;
+  faSugerido: number | null;
+  get: number | null;
   origemMedidas: 'avaliação' | 'anamnese';
 }
 
@@ -79,7 +79,7 @@ export class DietaComponent implements OnInit {
   paciente: Pick<Paciente, 'nome'> & { dataNascimento?: string; sexo?: string } | null = null;
   anamnese: Anamnese | null = null;
   avaliacaoAtual: Avaliacao | null = null;
-  fatorAtividade = 1.2;
+  fatorAtividade: number | null = null;
   readonly fatoresAtividade = [
     { valor: 1.2, rotulo: '1,20 · muito baixo' },
     { valor: 1.375, rotulo: '1,375 · leve' },
@@ -170,7 +170,7 @@ export class DietaComponent implements OnInit {
       idade,
       tmb: Math.round(tmb),
       faSugerido: this.fatorAtividadeSugerido(respostas),
-      get: Math.round(tmb * this.fatorAtividade),
+      get: this.fatorAtividade === null ? null : Math.round(tmb * this.fatorAtividade),
       origemMedidas: pesoAvaliacao !== null && alturaAvaliacao !== null ? 'avaliação' : 'anamnese'
     };
   }
@@ -269,7 +269,7 @@ export class DietaComponent implements OnInit {
 
   usarGetComoMeta(): void {
     const referencia = this.referenciaEnergetica;
-    if (referencia) this.form.metas.kcal = referencia.get;
+    if (referencia?.get != null) this.form.metas.kcal = referencia.get;
   }
 
   alterarMetodoMacros(metodo: 'PERCENTUAL' | 'G_POR_KG'): void {
@@ -1163,10 +1163,12 @@ export class DietaComponent implements OnInit {
     return kcal > 0 ? Number((gramas * fator / kcal * 100).toFixed(2)) : 0;
   }
 
-  private fatorAtividadeSugerido(respostas: Answers): number {
-    if (respostas['physicalActivity'] !== 'Sim') return 1.2;
-    const frequencia = String(respostas['weeklyFrequency'] ?? '');
-    const intensidade = String(respostas['intensity'] ?? '');
+  private fatorAtividadeSugerido(respostas: Answers): number | null {
+    if (respostas['physicalActivity'] === 'Não') return 1.2;
+    if (respostas['physicalActivity'] !== 'Sim') return null;
+    const frequencia = String(respostas['weeklyFrequency'] ?? '').trim();
+    const intensidade = String(respostas['intensity'] ?? '').trim();
+    if (!frequencia || !intensidade) return null;
     if (frequencia === 'Diariamente' && ['Intensa', 'Muito intensa'].includes(intensidade)) return 1.9;
     if (frequencia === 'Diariamente' || frequencia === '4 a 5 vezes por semana') return 1.725;
     if (frequencia === '3 vezes por semana' || intensidade === 'Moderada') return 1.55;

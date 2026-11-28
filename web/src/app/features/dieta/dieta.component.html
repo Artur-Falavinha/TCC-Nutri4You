@@ -273,15 +273,20 @@
               </div>
               <dl>
                 <div><dt>TMB</dt><dd>{{ referencia.tmb }} kcal/dia</dd></div>
-                <div><dt>FA</dt><dd>{{ fatorAtividade.toLocaleString('pt-BR') }}</dd></div>
-                <div><dt>GET</dt><dd>{{ referencia.get }} kcal/dia</dd></div>
+                <div><dt>FA</dt><dd>{{ fatorAtividade?.toLocaleString('pt-BR') ?? 'Não informado' }}</dd></div>
+                <div><dt>GET</dt><dd>{{ referencia.get !== null ? referencia.get + ' kcal/dia' : '—' }}</dd></div>
               </dl>
               <div class="field compact-field">
                 <app-ui-select label="Fator de atividade" selectId="fator-atividade" name="fator-atividade"
-                  [options]="opcoesFatorAtividade" [ngModel]="'' + fatorAtividade" (ngModelChange)="atualizarFatorAtividade($event)" />
-                <small>Sugerido pela atividade informada na anamnese; pode ser ajustado pelo nutricionista.</small>
+                  [options]="opcoesFatorAtividade" [ngModel]="fatorAtividade === null ? '' : '' + fatorAtividade"
+                  (ngModelChange)="atualizarFatorAtividade($event)" />
+                @if (referencia.faSugerido === null) {
+                  <small>Selecione o fator de atividade para calcular o GET. A anamnese não tem dados suficientes para sugeri-lo.</small>
+                } @else {
+                  <small>Sugerido pela atividade informada na anamnese. Pode ser ajustado pelo nutricionista.</small>
+                }
               </div>
-              <button type="button" class="action secondary" (click)="usarGetComoMeta()">Usar GET na meta</button>
+              <button type="button" class="action secondary" [disabled]="referencia.get === null" (click)="usarGetComoMeta()">Usar GET na meta</button>
               <p class="reference-note">Estimativa de apoio clínico, não prescrição automática.</p>
             </aside>
           } @else {

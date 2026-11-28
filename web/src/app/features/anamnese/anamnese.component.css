@@ -296,8 +296,7 @@ textarea {
   font-size: 1.25rem;
 }
 
-.anamnese-overview p,
-.anamnese-status {
+.anamnese-overview p {
   color: var(--color-text-secondary);
   font-size: var(--text-sm);
 }
@@ -402,4 +401,22 @@ textarea:focus-visible {
   .bristol-reference img {
     max-width: 100%;
   }
+}
+
+.anamnese-observacoes {
+  gap: var(--space-6);
+  background: var(--color-surface-page);
+}
+
+.observacoes-identificacao,
+.anamnese-preenchimento {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.observacoes-texto {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

@@ -12,6 +12,8 @@ public class Anamnese {
     public Long versao;
     @Column(columnDefinition = "text")
     public String rascunho;
+    @Column(name = "observacoes_nutricionista", length = 5000)
+    public String observacoesNutricionista;
     @Column(name = "finalizada_em")
     public Instant finalizadaEm;
     @Column(name = "atualizada_em", nullable = false)

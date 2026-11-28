@@ -46,7 +46,10 @@ export class AnamneseComponent implements OnInit {
   editing = false;
   error = '';
   conflict = false;
-  private original = '{}';
+  private original: Answers = {};
+  observacoes = '';
+  private observacoesOriginais = '';
+  readonly limiteObservacoes = 5000;
   confirmacao: { titulo: string; descricao: string; confirmar: string } | null = null;
   private resolverConfirmacao: ((valor: boolean) => void) | null = null;
 
@@ -102,8 +105,18 @@ export class AnamneseComponent implements OnInit {
 
   startEditing(): void {
     if (!this.data) return;
-    this.answers = structuredClone(this.data.rascunho ?? this.data.respostas);
-    this.original = JSON.stringify(this.answers);
+    this.answers = structuredClone({ ...this.data.respostas, ...this.data.preenchimentoAnterior });
+    for (const field of this.fields) {
+      const valor = this.answers[field.key];
+      if (field.type === 'checkbox' && Array.isArray(valor)) {
+        const options = field.options ?? [];
+        this.answers[field.key] = [...new Set(valor.map(item =>
+          options.find(option => option.trim().normalize() === item.trim().normalize()) ?? item))];
+      }
+    }
+    this.original = structuredClone(this.answers);
+    this.observacoes = this.data.observacoesNutricionista ?? '';
+    this.observacoesOriginais = this.observacoes;
     this.errors = {};
     this.error = '';
     this.editing = true;
@@ -112,13 +125,34 @@ export class AnamneseComponent implements OnInit {
   async cancel(): Promise<void> {
     if (!await this.canLeave()) return;
     this.answers = {};
+    this.observacoes = '';
     this.editing = false;
     this.errors = {};
     this.error = '';
     this.conflict = false;
   }
 
-  get dirty(): boolean { return this.editing && JSON.stringify(this.answers) !== this.original; }
+  get dirty(): boolean {
+    return this.editing && (this.observacoes !== this.observacoesOriginais
+      || Object.keys(this.alteracoesRespostas()).length > 0);
+  }
+
+  private alteracoesRespostas(): Answers {
+    const alteracoes: Answers = {};
+    const campos = new Set([...Object.keys(this.original), ...Object.keys(this.answers)]);
+    for (const campo of campos) {
+      const valor = this.respostaOuNulo(this.answers[campo]);
+      if (JSON.stringify(valor) !== JSON.stringify(this.respostaOuNulo(this.original[campo]))) {
+        alteracoes[campo] = valor;
+      }
+    }
+    return alteracoes;
+  }
+
+  private respostaOuNulo(valor: Answer | undefined): Answer {
+    if (typeof valor === 'string' && !valor.trim() || Array.isArray(valor) && !valor.length) return null;
+    return valor ?? null;
+  }
   canLeave(): boolean | Promise<boolean> {
     if (this.saving) return false;
     if (!this.dirty) return true;
@@ -146,7 +180,8 @@ export class AnamneseComponent implements OnInit {
   fieldsFor(section: string): AnamneseField[] { return this.fields.filter(f => f.section === section); }
 
   selectOptions(field: AnamneseField): UiSelectOption[] {
-    return (field.options ?? []).map(valor => ({ label: rotuloOpcaoAnamnese(field.key, valor), value: valor }));
+    return [{ label: 'Não informado', value: '' },
+      ...(field.options ?? []).map(valor => ({ label: rotuloOpcaoAnamnese(field.key, valor), value: valor }))];
   }
 
   get patientOptions(): UiSelectOption[] {
@@ -179,8 +214,9 @@ export class AnamneseComponent implements OnInit {
     return Array.isArray(value) && value.includes(option);
   }
 
-  toggle(field: AnamneseField, option: string, event: Event): void {
-    this.toggleValue(field, option, (event.target as HTMLInputElement).checked);
+  checkboxOptions(field: AnamneseField): string[] {
+    const respostas = this.answers[field.key];
+    return [...new Set([...(field.options ?? []), ...(Array.isArray(respostas) ? respostas : [])])];
   }
 
   toggleValue(field: AnamneseField, option: string, checked: boolean): void {
@@ -190,6 +226,30 @@ export class AnamneseComponent implements OnInit {
     else if (option === field.exclusive) options = [option];
     else options = [...options.filter(item => item !== field.exclusive && item !== option), option];
     this.change(field, options);
+  }
+
+  filtrarEntradaRefeicoes(campo: AnamneseField, evento: Event): void {
+    const texto = evento instanceof ClipboardEvent ? evento.clipboardData?.getData('text')
+      : evento instanceof InputEvent ? evento.data : null;
+    if (texto && /[^0-9]/.test(texto)) {
+      evento.preventDefault();
+      this.errors[campo.key] = 'Digite apenas números inteiros.';
+    }
+  }
+
+  atualizarRefeicoes(campo: AnamneseField, evento: Event): void {
+    const texto = (evento.target as HTMLInputElement).value;
+    if (texto === '') this.change(campo, null);
+    else if (/^[0-9]+$/.test(texto)) this.change(campo, Number(texto));
+    else {
+      this.change(campo, texto);
+      this.errors[campo.key] = 'Digite apenas números inteiros.';
+    }
+  }
+
+  alterarObservacoes(valor: string): void {
+    this.observacoes = valor;
+    delete this.errors['observacoesNutricionista'];
   }
 
   phoneInput(field: AnamneseField, event: Event): void {
@@ -213,51 +273,46 @@ export class AnamneseComponent implements OnInit {
   }
 
   selectScale(field: AnamneseField, value: number): void {
-    this.change(field, value);
+    this.change(field, this.answers[field.key] === value ? null : value);
   }
 
   display(campo: string, valor: Answer | undefined): string {
-    if (Array.isArray(valor)) return valor.join(', ');
+    if (Array.isArray(valor)) return valor.length ? valor.join(', ') : 'Não informado';
     if (typeof valor === 'number') return new Intl.NumberFormat('pt-BR').format(valor);
     return valor ? rotuloOpcaoAnamnese(campo, valor) : 'Não informado';
   }
 
-  async save(draft: boolean, form: HTMLFormElement): Promise<void> {
+  async save(form: HTMLFormElement): Promise<void> {
     if (!this.data || this.saving || this.conflict) return;
     this.errors = {};
     this.error = '';
-    if (!draft) {
-      for (const field of this.fields) {
-        const value = this.answers[field.key];
-        if (this.visible(field) && field.required &&
-            (value === null || value === undefined || typeof value === 'string' && !value.trim() ||
-              Array.isArray(value) && !value.length)) this.errors[field.key] = 'Campo obrigatório.';
-      }
-      if (Object.keys(this.errors).length) { this.focusError(); return; }
-      if (!form.reportValidity()) return;
+    const campo = this.fields.find(field => field.key === 'mealsPerDay');
+    const refeicoes = this.respostaOuNulo(this.answers['mealsPerDay']);
+    if (campo && refeicoes !== null
+      && (typeof refeicoes !== 'number' || !Number.isInteger(refeicoes)
+        || (campo.min !== null && refeicoes < campo.min) || (campo.max !== null && refeicoes > campo.max))) {
+      this.errors[campo.key] = `Informe um número inteiro entre ${campo.min} e ${campo.max}.`;
     }
+    if (this.observacoes.length > this.limiteObservacoes) {
+      this.errors['observacoesNutricionista'] = `Use até ${this.limiteObservacoes} caracteres.`;
+    }
+    if (Object.keys(this.errors).length) {
+      this.focusError();
+      return;
+    }
+    if (!form.reportValidity()) return;
     this.saving = true;
     try {
-      this.data = await firstValueFrom(this.api.save(this.data.paciente.id, this.data.versao, this.answers, draft));
-      this.original = JSON.stringify(this.answers);
+      const observacoes = this.observacoes === this.observacoesOriginais
+        ? undefined : this.observacoes.trim() ? this.observacoes : null;
+      this.data = await firstValueFrom(this.api.save(
+        this.data.paciente.id, this.data.versao, this.alteracoesRespostas(), observacoes));
       this.editing = false;
-      this.toast.sucesso(draft ? 'Rascunho salvo.' : 'Anamnese finalizada e salva.');
+      this.toast.sucesso('Anamnese salva.');
     } catch (error) {
       this.handleError(error, true);
       if (this.error) this.focusError();
     }
-    finally { this.saving = false; }
-  }
-
-  async discardDraft(): Promise<void> {
-    if (!this.data || this.data.versao === null || this.saving ||
-        !await this.confirmar('Descartar rascunho?', 'A última anamnese finalizada será mantida.', 'Descartar rascunho')) return;
-    this.saving = true;
-    this.error = '';
-    try {
-      this.data = await firstValueFrom(this.api.discard(this.data.paciente.id, this.data.versao));
-      this.toast.sucesso('Rascunho descartado.');
-    } catch (error) { this.handleError(error, true); }
     finally { this.saving = false; }
   }
 

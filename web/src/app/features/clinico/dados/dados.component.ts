@@ -108,6 +108,8 @@ export class DadosComponent implements OnInit {
     const alergia = this.livre('allergyDetails');
     if (alergia) {
       partes.push(alergia);
+    } else if (this.respostas['allergy'] === 'Sim') {
+      partes.push('Possui alergias. Detalhes não informados.');
     } else if (this.respostas['allergy'] === 'Não') {
       partes.push('Nenhuma');
     }
@@ -133,7 +135,8 @@ export class DadosComponent implements OnInit {
     if (this.respostas['medication'] === 'Não') {
       return 'Nenhum';
     }
-    return this.livre('medicationDetails');
+    return this.livre('medicationDetails')
+      || (this.respostas['medication'] === 'Sim' ? 'Usa medicamentos. Detalhes não informados.' : '');
   }
 
   get exercicios(): string {
@@ -148,7 +151,8 @@ export class DadosComponent implements OnInit {
     if (atividades && frequencia) {
       return `${atividades}, ${frequencia}`;
     }
-    return atividades || frequencia;
+    return atividades || frequencia
+      || (this.respostas['physicalActivity'] === 'Sim' ? 'Pratica atividade física. Detalhes não informados.' : '');
   }
 
   get sono(): string {
