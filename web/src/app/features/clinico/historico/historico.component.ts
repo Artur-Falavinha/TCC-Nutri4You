@@ -132,7 +132,7 @@ export class HistoricoComponent implements OnInit {
 
   get gorduraAtual(): string {
     const valor = this.atual?.percentualGordura;
-    return valor === null || valor === undefined ? '—' : `${this.numero(valor, 0)}%`;
+    return valor === null || valor === undefined ? '—' : `${this.numero(valor, 2)}%`;
   }
 
   get massaAtual(): string {
@@ -255,7 +255,7 @@ export class HistoricoComponent implements OnInit {
       case 'imc':
         return { valor: this.numero(medida, 1), serie: 'IMC' };
       case 'percentualGordura':
-        return { valor: `${this.numero(medida, 0)}%`, serie: 'Gordura' };
+        return { valor: `${this.numero(medida, 2)}%`, serie: 'Gordura' };
       case 'massaMuscularKg':
         return { valor: `${this.numero(medida, 1)} kg`, serie: 'Massa muscular' };
       case 'massaMagraKg':
