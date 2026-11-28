@@ -25,6 +25,7 @@ import {
   AvaliacaoHistorico,
   carregarEvolucao,
   formatarDataMes,
+  formatarPercentualGordura,
   calcularVariacao
 } from '../../core/evolucao/evolucao.service';
 import { RootStackParamList } from '../../navigation/types';
@@ -153,7 +154,7 @@ export function EvolucaoScreen({ navigation }: Props) {
       label: formatarDataMes(a.dataAvaliacao),
       dataFormatada: formatarDataCivil(a.dataAvaliacao),
       value: Number(a.percentualGordura),
-      formatted: `${Number(a.percentualGordura).toFixed(1)}%`
+      formatted: formatarPercentualGordura(Number(a.percentualGordura))
     }));
 
   // Variações entre a última e a penúltima
@@ -244,8 +245,16 @@ export function EvolucaoScreen({ navigation }: Props) {
   };
 
   const metricas = [
-    { dados: pesoChartData, valor: atual?.peso, variacao: variacaoPesoRecente },
-    { dados: gorduraChartData, valor: atual?.percentualGordura, variacao: variacaoGorduraRecente }
+    {
+      dados: pesoChartData,
+      valor: atual?.peso == null ? '—' : `${Number(atual.peso).toFixed(1)} kg`,
+      variacao: variacaoPesoRecente
+    },
+    {
+      dados: gorduraChartData,
+      valor: atual?.percentualGordura == null ? '—' : formatarPercentualGordura(atual.percentualGordura),
+      variacao: variacaoGorduraRecente
+    }
   ];
 
   return (
@@ -354,9 +363,7 @@ export function EvolucaoScreen({ navigation }: Props) {
                       <View style={styles.chartHeader}>
                         <View style={styles.chartIdentity}>
                           <Text style={styles.chartTitulo} accessibilityRole="header" aria-level={2}>{opcao.titulo}</Text>
-                          <Text style={styles.chartValorGrande}>
-                            {valor != null ? Number(valor).toFixed(1) + (opcao.unidade === 'kg' ? ' kg' : '%') : '—'}
-                          </Text>
+                          <Text style={styles.chartValorGrande}>{valor}</Text>
                         </View>
                         {variacao && <VariacaoGrafico variacao={variacao} />}
                       </View>

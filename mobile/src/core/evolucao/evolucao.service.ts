@@ -109,6 +109,10 @@ export function formatarNumeroMilhar(valor?: number | null): string {
   return arredondado.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
 
+export function formatarPercentualGordura(valor: number): string {
+  return `${valor.toFixed(2).replace('.', ',')}%`;
+}
+
 export function calcularPercentualMeta(consumido?: number | null, meta?: number | null): number {
   if (consumido == null || meta == null || isNaN(consumido) || isNaN(meta) || meta <= 0) {
     return 0;

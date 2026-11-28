@@ -1,6 +1,6 @@
 import { Feather } from '@expo/vector-icons';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { AvaliacaoHistorico, calcularVariacao } from '../../../core/evolucao/evolucao.service';
+import { AvaliacaoHistorico, calcularVariacao, formatarPercentualGordura } from '../../../core/evolucao/evolucao.service';
 import { colors, fontFamily, radius, shadows, spacing } from '../../../theme/tokens';
 import { useCarrosselEvolucao } from './useCarrosselEvolucao';
 
@@ -40,9 +40,11 @@ export function MedidasGridCarousel({ avaliacoes }: Props) {
       ? calcularVariacao(valAtual, valAnterior, unidade, decimais)
       : null;
 
-    const valorFormatado = decimais === 0
-      ? `${Math.round(valAtual)} ${unidade}`.trim()
-      : `${valAtual.toFixed(decimais).replace('.', ',')} ${unidade}`.trim();
+    const valorFormatado = unidade === '%'
+      ? formatarPercentualGordura(valAtual)
+      : decimais === 0
+        ? `${Math.round(valAtual)} ${unidade}`.trim()
+        : `${valAtual.toFixed(decimais).replace('.', ',')} ${unidade}`.trim();
 
     return {
       id: titulo,

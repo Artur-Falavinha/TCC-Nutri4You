@@ -194,7 +194,7 @@ describe('Evolução Components', () => {
             altura: 1.75,
             imc: 23.67,
             razaoCinturaQuadril: 0.82,
-            percentualGordura: 18.5,
+            percentualGordura: 19.98,
             circunferenciaCintura: 84.0,
             circunferenciaQuadril: 102.0,
             circunferenciaBraco: 34.0
@@ -224,6 +224,9 @@ describe('Evolução Components', () => {
       expect(str).toContain('Progresso Geral');
       expect(str).toContain('Peso');
       expect(str).toContain('Gordura Corporal (%)');
+      expect(str.split('\n').filter((texto) => texto === '19,98%')).toHaveLength(3);
+      const graficoGordura = tree?.root.findAllByType(EvolucaoLineChart).find((grafico) => grafico.props.unidade === '%');
+      expect(graficoGordura?.props.data[0]).toEqual(expect.objectContaining({ value: 19.98, formatted: '19,98%' }));
       expect(str).toContain('Cintura');
       expect(str).toContain('01/10/2026');
       expect(str).not.toContain('Consumo do dia');
