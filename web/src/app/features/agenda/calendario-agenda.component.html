@@ -51,6 +51,12 @@
                 <time>{{ item.horario }}</time><span class="compromisso__fim">–{{ item.fim }}</span>
                 <span class="compromisso__estado">{{ item.estado.rotulo }}</span>
                 @if (item.paciente) { <strong class="compromisso__paciente">{{ item.paciente }}</strong> }
+                @if (item.googleAgendaUrl) {
+                  <a class="compromisso__google" [href]="item.googleAgendaUrl" target="_blank" rel="noopener noreferrer"
+                    [attr.aria-label]="'Adicionar consulta de ' + item.paciente + ' às ' + item.horario + ' ao Google Agenda'">
+                    <i class="ph ph-calendar-plus" aria-hidden="true"></i> Adicionar ao Google Agenda
+                  </a>
+                }
               </li>
             } @empty {
               <li class="dia-calendario__vazio">{{ dia.vazio }}</li>

@@ -4,6 +4,7 @@ import { EMPTY, Subject, catchError, switchMap } from 'rxjs';
 import { ApiService } from '../../core/services/api.service';
 import { UiButtonComponent } from '../../shared/components/ui-button/ui-button.component';
 import { formatarDataBr, horarioCivilIso } from '../../shared/utils/data-br.util';
+import { criarLinkGoogleAgenda } from './google-calendar-link';
 
 interface ConsultaAgenda {
   id: number;
@@ -135,13 +136,17 @@ export class CalendarioAgendaComponent implements OnInit {
       chave: 'livre-' + horario,
       horario: horario.slice(0, 5),
       estado: LIVRE,
-      paciente: null
+      paciente: null,
+      googleAgendaUrl: null
     }));
     const consultas = dia.consultas.map(consulta => ({
       chave: 'consulta-' + consulta.id,
       horario: horarioCivilIso(consulta.dataHora),
       estado: estadoDaConsulta(consulta),
-      paciente: consulta.pacienteNome
+      paciente: consulta.pacienteNome,
+      googleAgendaUrl: consulta.pacienteNome ? criarLinkGoogleAgenda({
+        dataHora: consulta.dataHora, pacienteNome: consulta.pacienteNome
+      }) : null
     }));
     const itens = [...consultas, ...livres].sort((a, b) => a.horario.localeCompare(b.horario));
     return {

@@ -103,6 +103,9 @@
 .compromisso__fim { font-size: var(--text-xs); }
 .compromisso__estado { color: var(--compromisso-cor); font-size: var(--text-xs); font-weight: 700; }
 .compromisso__estado, .compromisso__paciente { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.compromisso__google { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; margin-top: 6px; padding: 6px 8px; border: 1px solid var(--color-border-default); border-radius: var(--radius-sm); background: var(--color-surface-card); color: var(--color-brand-primary); font-size: 12px; font-weight: 600; text-decoration: none; text-align: center; }
+.compromisso__google:hover { border-color: var(--color-brand-primary); }
+.compromisso__google:focus-visible { outline: 2px solid var(--color-brand-primary); outline-offset: 2px; }
 
 @container (max-width: 52rem) {
   .calendario__topo { padding: var(--space-16); }
