@@ -29,6 +29,26 @@ public class ConsumoRefeicaoService {
     public record RefeicaoConsumo(Integer id, String nome, LocalTime horario, boolean consumida, Nutrientes totais) {}
     public record Diario(LocalDate data, boolean editavel, List<RefeicaoConsumo> refeicoes, Nutrientes totais) {}
     public record Marcacao(LocalDate data, Boolean consumida) {}
+    public record TotaisDieta(Nutrientes prescrito, Nutrientes consumido) {}
+
+    public TotaisDieta totaisDaDieta(PlanoAlimentar plano, LocalDate dia) {
+        List<Refeicao> previstas = plano.getRefeicoes().stream().filter(refeicao -> refeicao.previstaEm(dia)).toList();
+        if (previstas.isEmpty()) return null;
+
+        Set<Integer> marcadas = new HashSet<>();
+        for (ConsumoRefeicao consumo : consumos.findByPaciente_IdAndData(plano.getPaciente().getId(), dia)) {
+            if (consumo.isConsumida()) marcadas.add(consumo.getRefeicao().getId());
+        }
+
+        Nutrientes prescrito = Nutrientes.zero();
+        Nutrientes consumido = Nutrientes.zero();
+        for (Refeicao refeicao : previstas) {
+            Nutrientes totais = nutrientes(refeicao);
+            prescrito = prescrito.somar(totais);
+            if (marcadas.contains(refeicao.getId())) consumido = consumido.somar(totais);
+        }
+        return new TotaisDieta(prescrito, consumido);
+    }
 
     public Diario consultar(Paciente paciente, LocalDate data) {
         LocalDate hoje = LocalDate.now(clock);

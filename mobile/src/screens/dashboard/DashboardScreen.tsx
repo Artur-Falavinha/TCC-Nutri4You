@@ -19,7 +19,6 @@ import { logout } from '../../core/auth/auth.service';
 import { dataIsoDaClinica } from '../../core/utils/date-mask.util';
 import { useAtualizacaoDieta, useCargaVigente } from '../../features/dieta/dieta.atualizacao';
 import {
-  calcularPercentualMeta,
   carregarDashboardPaciente,
   DashboardPacienteDados,
   extrairPrimeiroNome
@@ -119,19 +118,9 @@ export function DashboardScreen({ navigation }: Props) {
   };
 
   const primeiroNome = extrairPrimeiroNome(dados?.nomePaciente);
-  const consumo = dados?.consumo ?? null;
-
-  const kcalConsumidas = consumo?.caloriasConsumidas ?? 0;
-  const metaKcal = consumo?.metaCalorias ?? dados?.dietaAtiva?.metaKcal ?? 0;
-  const percKcal = calcularPercentualMeta(kcalConsumidas, metaKcal);
-
-  const proteinaConsumida = consumo?.proteinas ?? 0;
-  const metaProteina = consumo?.metaProteinas ?? dados?.dietaAtiva?.metaProteina ?? 0;
-  const percProteina = calcularPercentualMeta(proteinaConsumida, metaProteina);
-
-  const carboConsumido = consumo?.carboidratos ?? 0;
-  const metaCarbo = consumo?.metaCarboidratos ?? dados?.dietaAtiva?.metaCarboidratos ?? 0;
-  const percCarbo = calcularPercentualMeta(carboConsumido, metaCarbo);
+  const consumo = dados?.consumo;
+  const prescrito = dados?.totalPrescrito;
+  const dieta = dados?.dietaAtiva;
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['left', 'right', 'bottom']}>
@@ -187,9 +176,9 @@ export function DashboardScreen({ navigation }: Props) {
 
           <DailyMealsCard onChanged={atualizarAposConsumo} atualizacao={atualizacaoConsumo} />
           <DailyIntakeCard
-            calorias={{ valor: kcalConsumidas, meta: metaKcal, percentual: percKcal }}
-            proteinas={{ valor: proteinaConsumida, percentual: percProteina }}
-            carboidratos={{ valor: carboConsumido, percentual: percCarbo }}
+            calorias={{ consumido: consumo?.caloriasConsumidas ?? null, prescrito: prescrito?.kcal ?? null, meta: dieta?.metaKcal ?? null }}
+            proteinas={{ consumido: consumo?.proteinas ?? null, prescrito: prescrito?.proteinas ?? null, meta: dieta?.metaProteina ?? null }}
+            carboidratos={{ consumido: consumo?.carboidratos ?? null, prescrito: prescrito?.carboidratos ?? null, meta: dieta?.metaCarboidratos ?? null }}
           />
 
           <NextAppointmentCard

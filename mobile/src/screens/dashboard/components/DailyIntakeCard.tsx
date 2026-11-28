@@ -1,16 +1,16 @@
 import { Feather } from '@expo/vector-icons';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
 import DietIcon from '../../../assets/appointments/nav-diet.svg';
-import { formatarNumeroMilhar } from '../../../core/evolucao/evolucao.service';
+import { useAppAlert } from '../../../components/feedback/AppAlertProvider';
 import { SectionCardHeader, sectionCardStyles } from '../../../components/layout/SectionCardHeader';
 import { colors, fontFamily, radius, spacing } from '../../../theme/tokens';
 
-type MedidaConsumo = { valor: number; percentual: number };
+type MedidaConsumo = { consumido: number | null; prescrito: number | null; meta: number | null };
 
 type Props = {
-  calorias: MedidaConsumo & { meta: number };
+  calorias: MedidaConsumo;
   proteinas: MedidaConsumo;
   carboidratos: MedidaConsumo;
 };
@@ -20,24 +20,56 @@ const ESPESSURA_ANEL = 6;
 const CENTRO_ANEL = TAMANHO_ANEL / 2;
 const RAIO_ANEL = (TAMANHO_ANEL - ESPESSURA_ANEL) / 2;
 const CIRCUNFERENCIA_ANEL = 2 * Math.PI * RAIO_ANEL;
+const EXPLICACAO_CONSUMO = 'O percentual representa o consumo das refeições previstas para hoje. Os totais prescritos podem variar em relação às metas nutricionais definidas pelo nutricionista.';
+
+function percentualCumprido({ consumido, prescrito }: MedidaConsumo): number | null {
+  if (consumido == null || prescrito == null || !Number.isFinite(consumido)
+    || !Number.isFinite(prescrito) || prescrito <= 0) return null;
+  return Math.min(100, Math.max(0, consumido / prescrito * 100));
+}
+
+function textoPercentual(percentual: number | null): string {
+  if (percentual === null) return '—';
+  return `${percentual.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`;
+}
+
+function rotuloCumprimento(nutriente: string, percentual: number | null): string {
+  return percentual === null ? `Cumprimento de ${nutriente} indisponível`
+    : `Cumprimento de ${nutriente}: ${textoPercentual(percentual)}`;
+}
+
+function quantidade(valor: number | null, unidade = ''): string {
+  return valor == null || !Number.isFinite(valor) ? '—'
+    : valor.toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + (unidade ? ` ${unidade}` : '');
+}
 
 export function DailyIntakeCard({ calorias, proteinas, carboidratos }: Props) {
-  const progressoCalorias = Math.min(calorias.percentual, 100) / 100;
+  const { showAlert } = useAppAlert();
+  const percentual = percentualCumprido(calorias);
+  const progressoCalorias = (percentual ?? 0) / 100;
 
   return (
     <View style={sectionCardStyles.superficie} testID="dashboard-consumo-card">
-      <SectionCardHeader titulo="Consumo diário" icone="activity" />
+      <View style={styles.cabecalho}>
+        <View style={styles.titulo}><SectionCardHeader titulo="Consumo diário" icone="activity" /></View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Entenda o percentual de consumo"
+          onPress={() => showAlert('Percentual de consumo', EXPLICACAO_CONSUMO, [{ text: 'Entendi' }])}
+          style={styles.informacao}
+        >
+          <Feather name="info" size={20} color={colors.brandDark} aria-hidden />
+        </Pressable>
+      </View>
 
       <View style={styles.resumo}>
         <View style={styles.calorias}>
           <Text style={styles.valorCalorias}>
-            {formatarNumeroMilhar(calorias.valor)}<Text style={styles.unidade}> kcal</Text>
+            {quantidade(calorias.consumido)}
+            {calorias.consumido !== null && <Text style={styles.unidade}> kcal</Text>}
           </Text>
-          <Text style={styles.meta}>
-            {calorias.meta > 0
-              ? `Meta: ${formatarNumeroMilhar(calorias.meta)} kcal`
-              : 'Meta calórica ainda não definida'}
-          </Text>
+          <Text style={styles.meta}>Prescrito hoje: {quantidade(calorias.prescrito, 'kcal')}</Text>
+          <Text style={styles.meta}>Meta: {quantidade(calorias.meta, 'kcal')}</Text>
         </View>
 
         <View style={styles.anel}>
@@ -67,10 +99,10 @@ export function DailyIntakeCard({ calorias, proteinas, carboidratos }: Props) {
             <Text
               style={styles.percentualCalorias}
               maxFontSizeMultiplier={1.5}
-              accessibilityLabel={`${calorias.percentual}% da meta calórica`}
+              accessibilityLabel={rotuloCumprimento('calorias', percentual)}
               testID="dashboard-kcal-percent"
             >
-              {calorias.percentual}%
+              {textoPercentual(percentual)}
             </Text>
           </View>
         </View>
@@ -78,13 +110,14 @@ export function DailyIntakeCard({ calorias, proteinas, carboidratos }: Props) {
 
       <View style={styles.macros}>
         <MacroConsumo rotulo="Proteínas" medida={proteinas} />
-        <MacroConsumo rotulo="Carbos" medida={carboidratos} />
+        <MacroConsumo rotulo="Carboidratos" medida={carboidratos} />
       </View>
     </View>
   );
 }
 
-function MacroConsumo({ rotulo, medida }: { rotulo: 'Proteínas' | 'Carbos'; medida: MedidaConsumo }) {
+function MacroConsumo({ rotulo, medida }: { rotulo: 'Proteínas' | 'Carboidratos'; medida: MedidaConsumo }) {
+  const percentual = percentualCumprido(medida);
   return (
     <View style={styles.macro}>
       <View style={styles.rotuloMacro}>
@@ -96,17 +129,24 @@ function MacroConsumo({ rotulo, medida }: { rotulo: 'Proteínas' | 'Carbos'; med
         <Text style={styles.nomeMacro}>{rotulo}</Text>
       </View>
       <View style={styles.valoresMacro}>
-        <Text style={styles.gramas}>{Math.round(medida.valor)} g</Text>
-        <Text style={styles.percentualMacro}>{medida.percentual}%</Text>
+        <Text style={styles.gramas}>{quantidade(medida.consumido, 'g')}</Text>
+        <Text style={styles.percentualMacro} accessibilityLabel={rotuloCumprimento(rotulo.toLowerCase(), percentual)}>
+          {textoPercentual(percentual)}
+        </Text>
       </View>
+      <Text style={styles.referenciaMacro}>Prescrito hoje: {quantidade(medida.prescrito, 'g')}</Text>
+      <Text style={styles.referenciaMacro}>Meta: {quantidade(medida.meta, 'g')}</Text>
       <View style={styles.trilho} aria-hidden>
-        <View style={[styles.barra, { width: `${Math.min(medida.percentual, 100)}%` }]} />
+        {percentual !== null && <View style={[styles.barra, { width: `${percentual}%` }]} />}
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  cabecalho: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  titulo: { flex: 1, minWidth: 0 },
+  informacao: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   resumo: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -145,6 +185,7 @@ const styles = StyleSheet.create({
   percentualMacro: {
     color: colors.textSecondary, fontFamily: fontFamily.bold, fontSize: 13, fontVariant: ['tabular-nums']
   },
+  referenciaMacro: { color: colors.textSecondary, fontFamily: fontFamily.regular, fontSize: 12 },
   trilho: { height: 5, borderRadius: radius.pill, backgroundColor: colors.border, overflow: 'hidden' },
   barra: { height: '100%', backgroundColor: colors.brand, borderRadius: radius.pill }
 });

@@ -70,9 +70,18 @@ export interface DietaAtivaResumo {
 
 export interface DashboardPacienteDados {
   nomePaciente: string;
-  consumo: ConsumoProgresso | null;
+  consumo: {
+    caloriasConsumidas: number | null;
+    proteinas: number | null;
+    carboidratos: number | null;
+  } | null;
   proximaConsulta: ProximaConsultaResumo | null;
   dietaAtiva: DietaAtivaResumo | null;
+  totalPrescrito: {
+    kcal: number | null;
+    proteinas: number | null;
+    carboidratos: number | null;
+  } | null;
 }
 
 export interface VariacaoCalculada {

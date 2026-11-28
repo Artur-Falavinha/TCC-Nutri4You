@@ -1,12 +1,15 @@
 package com.nutri4you.backend.dto;
 
+import com.nutri4you.backend.dto.PrescricaoDTO.Nutrientes;
+
 import java.time.LocalDateTime;
 
 public record DashboardPacienteDTO(
         String nomePaciente,
         ConsumoProgressoDTO consumo,
         ProximaConsultaDTO proximaConsulta,
-        DietaResumoDTO dietaAtiva
+        DietaResumoDTO dietaAtiva,
+        Nutrientes totalPrescrito
 ) {
     public record ProximaConsultaDTO(
             Integer id,
