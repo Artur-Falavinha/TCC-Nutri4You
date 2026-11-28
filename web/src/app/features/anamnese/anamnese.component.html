@@ -162,6 +162,8 @@
                                     <input type="text" inputmode="numeric" pattern="[0-9]+" [id]="field.key"
                                       [value]="answers[field.key] ?? ''" [disabled]="saving"
                                       (beforeinput)="filtrarEntradaRefeicoes(field, $event)" (paste)="filtrarEntradaRefeicoes(field, $event)"
+                                      (keydown.backspace)="limparErroRefeicoesSeVazio(field, $event)"
+                                      (keydown.delete)="limparErroRefeicoesSeVazio(field, $event)"
                                       (input)="atualizarRefeicoes(field, $event)" [attr.aria-invalid]="!!errors[field.key]"
                                       [attr.aria-describedby]="errors[field.key] ? field.key + '-error' : null" />
                                   } @else {

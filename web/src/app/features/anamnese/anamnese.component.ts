@@ -18,6 +18,8 @@ import { Anamnese, AnamneseField, Answers, Answer, Patient } from './anamnese.mo
 import { rotuloOpcaoAnamnese } from './anamnese-rotulos';
 import { DialogoConfirmacaoComponent } from '../../shared/components/dialogo-confirmacao/dialogo-confirmacao.component';
 
+const ERRO_ENTRADA_REFEICOES = 'Digite apenas números inteiros. Corrija ou limpe o campo.';
+
 @Component({
   selector: 'app-anamnese',
   standalone: true,
@@ -47,6 +49,7 @@ export class AnamneseComponent implements OnInit {
   error = '';
   conflict = false;
   private original: Answers = {};
+  private entradaRefeicoesRejeitada = false;
   observacoes = '';
   private observacoesOriginais = '';
   readonly limiteObservacoes = 5000;
@@ -119,6 +122,7 @@ export class AnamneseComponent implements OnInit {
     this.observacoesOriginais = this.observacoes;
     this.errors = {};
     this.error = '';
+    this.entradaRefeicoesRejeitada = false;
     this.editing = true;
   }
 
@@ -229,22 +233,34 @@ export class AnamneseComponent implements OnInit {
   }
 
   filtrarEntradaRefeicoes(campo: AnamneseField, evento: Event): void {
+    const input = evento.target as HTMLInputElement;
     const texto = evento instanceof ClipboardEvent ? evento.clipboardData?.getData('text')
       : evento instanceof InputEvent ? evento.data : null;
-    if (texto && /[^0-9]/.test(texto)) {
+    const substituiValor = input.selectionStart === 0 && input.selectionEnd === input.value.length;
+    if (texto && (/[^0-9]/.test(texto) || (this.entradaRefeicoesRejeitada && !substituiValor))) {
       evento.preventDefault();
-      this.errors[campo.key] = 'Digite apenas números inteiros.';
+      this.entradaRefeicoesRejeitada = true;
+      this.errors[campo.key] = ERRO_ENTRADA_REFEICOES;
     }
   }
 
+  limparErroRefeicoesSeVazio(campo: AnamneseField, evento: Event): void {
+    if (!this.entradaRefeicoesRejeitada || (evento.target as HTMLInputElement).value !== '') return;
+    this.entradaRefeicoesRejeitada = false;
+    this.change(campo, null);
+  }
+
   atualizarRefeicoes(campo: AnamneseField, evento: Event): void {
-    const texto = (evento.target as HTMLInputElement).value;
-    if (texto === '') this.change(campo, null);
-    else if (/^[0-9]+$/.test(texto)) this.change(campo, Number(texto));
-    else {
-      this.change(campo, texto);
-      this.errors[campo.key] = 'Digite apenas números inteiros.';
+    const input = evento.target as HTMLInputElement;
+    const texto = input.value;
+    if (/[^0-9]/.test(texto)) {
+      input.value = String(this.answers[campo.key] ?? '');
+      this.entradaRefeicoesRejeitada = true;
+      this.errors[campo.key] = ERRO_ENTRADA_REFEICOES;
+      return;
     }
+    this.entradaRefeicoesRejeitada = false;
+    this.change(campo, texto === '' ? null : Number(texto));
   }
 
   alterarObservacoes(valor: string): void {
@@ -288,7 +304,9 @@ export class AnamneseComponent implements OnInit {
     this.error = '';
     const campo = this.fields.find(field => field.key === 'mealsPerDay');
     const refeicoes = this.respostaOuNulo(this.answers['mealsPerDay']);
-    if (campo && refeicoes !== null
+    if (campo && this.entradaRefeicoesRejeitada) {
+      this.errors[campo.key] = ERRO_ENTRADA_REFEICOES;
+    } else if (campo && refeicoes !== null
       && (typeof refeicoes !== 'number' || !Number.isInteger(refeicoes)
         || (campo.min !== null && refeicoes < campo.min) || (campo.max !== null && refeicoes > campo.max))) {
       this.errors[campo.key] = `Informe um número inteiro entre ${campo.min} e ${campo.max}.`;

@@ -230,6 +230,21 @@ describe('AnamneseComponent', () => {
     expect(colagem.defaultPrevented).toBeTrue();
     expect(refeicoes.value).toBe('');
 
+    await component.save(formulario);
+    expect(api.save).not.toHaveBeenCalled();
+    expect(component.errors['mealsPerDay']).toContain('Digite apenas números inteiros');
+
+    refeicoes.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true }));
+    expect(component.errors['mealsPerDay']).toBeUndefined();
+
+    refeicoes.value = '1';
+    refeicoes.dispatchEvent(new Event('input'));
+    refeicoes.setSelectionRange(1, 1);
+    refeicoes.dispatchEvent(new InputEvent('beforeinput', { data: 'e', cancelable: true }));
+    const segundoDigito = new InputEvent('beforeinput', { data: '1', cancelable: true });
+    refeicoes.dispatchEvent(segundoDigito);
+    expect(segundoDigito.defaultPrevented).toBeTrue();
+
     refeicoes.value = '21';
     refeicoes.dispatchEvent(new Event('input'));
     await component.save(formulario);
