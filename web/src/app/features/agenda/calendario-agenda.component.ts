@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { EMPTY, Subject, catchError, switchMap } from 'rxjs';
+import { EMPTY, Subject, catchError, switchMap, timer } from 'rxjs';
 import { ApiService } from '../../core/services/api.service';
 import { UiButtonComponent } from '../../shared/components/ui-button/ui-button.component';
 import { formatarDataBr, horarioCivilIso } from '../../shared/utils/data-br.util';
@@ -78,6 +78,7 @@ export class CalendarioAgendaComponent implements OnInit {
   private readonly pedidos = new Subject<string | null>();
   private readonly inicioSolicitado = signal<string | null>(null);
   private readonly semana = signal<SemanaAgenda | null>(null);
+  private readonly agora = signal(Date.now());
 
   protected readonly carregando = signal(true);
   protected readonly erro = signal(false);
@@ -93,6 +94,7 @@ export class CalendarioAgendaComponent implements OnInit {
   });
 
   ngOnInit(): void {
+    timer(0, 1000).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.agora.set(Date.now()));
     this.pedidos.pipe(
       switchMap(inicio => this.api.get<SemanaAgenda>('/agenda-nutricionista/calendario',
         inicio ? { params: { inicio } } : undefined).pipe(
@@ -144,7 +146,8 @@ export class CalendarioAgendaComponent implements OnInit {
       horario: horarioCivilIso(consulta.dataHora),
       estado: estadoDaConsulta(consulta),
       paciente: consulta.pacienteNome,
-      googleAgendaUrl: consulta.pacienteNome ? criarLinkGoogleAgenda({
+      googleAgendaUrl: consulta.status === 'CONFIRMADA' && !consulta.emAtendimento && consulta.pacienteNome
+        && new Date(consulta.dataHora + '-03:00').getTime() > this.agora() ? criarLinkGoogleAgenda({
         dataHora: consulta.dataHora, pacienteNome: consulta.pacienteNome
       }) : null
     }));
