@@ -791,7 +791,7 @@ const styles = StyleSheet.create({
     flex: 1, backgroundColor: colors.overlay, alignItems: 'center', justifyContent: 'center', padding: spacing.md
   },
   modalCard: {
-    width: '100%', maxWidth: 460, maxHeight: '100%', flexShrink: 1, backgroundColor: colors.card,
+    width: '100%', maxWidth: 460, maxHeight: '80%', flexShrink: 1, backgroundColor: colors.card,
     borderRadius: radius.xl, padding: spacing.md, gap: spacing.sm, ...shadows.card
   },
   modalHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
