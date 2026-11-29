@@ -1,12 +1,10 @@
 import {
   formatDate,
-  formatFoodSource,
   formatGrams,
   formatNutrient,
   formatTime,
   nutrientEntries
 } from '../dieta.formatters';
-import { Nutrients } from '../dieta.models';
 
 describe('dieta.formatters', () => {
   it('formata nutrientes com duas casas decimais e vírgula', () => {
@@ -26,11 +24,6 @@ describe('dieta.formatters', () => {
     expect(formatDate(null)).toBe('—');
   });
 
-  it('mostra a origem e a versão do alimento sem completar metadados ausentes', () => {
-    expect(formatFoodSource('TACO', '4ª edição (2011)')).toBe('Fonte: TACO · 4ª edição (2011)');
-    expect(formatFoodSource('', '')).toBe('Fonte não informada');
-  });
-
   it('exibe horário sem segundos e preserva valores fora do formato conhecido', () => {
     expect(formatTime('08:30:00')).toBe('08:30');
     expect(formatTime('08:30')).toBe('08:30');
@@ -47,12 +40,13 @@ describe('dieta.formatters', () => {
     ]);
   });
 
-  it('mantém fibras desconhecidas como não informadas em vez de zero', () => {
-    expect(nutrientEntries({ kcal: 150, proteinas: 3, carboidratos: 24, gorduras: 2, fibras: null }).at(-1))
-      .toEqual({ label: 'Fibras', value: '—' });
-    expect(
-      nutrientEntries({ kcal: 150, proteinas: 3, carboidratos: 24, gorduras: 2 } as unknown as Nutrients).at(-1)
-    )
-      .toEqual({ label: 'Fibras', value: '—' });
+  it('diferencia nutrientes ausentes de valores conhecidos iguais a zero', () => {
+    expect(nutrientEntries({ kcal: null, proteinas: 0, gorduras: null })).toEqual([
+      { label: 'Energia', value: '—' },
+      { label: 'Proteínas', value: '0,00 g' },
+      { label: 'Carboidratos', value: '—' },
+      { label: 'Gorduras', value: '—' },
+      { label: 'Fibras', value: '—' }
+    ]);
   });
 });

@@ -1,7 +1,7 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import * as RN from 'react-native';
-import { ScrollView, Text } from 'react-native';
+import { Modal, ScrollView, Text } from 'react-native';
 import { dataIsoDaClinica } from '../../../core/utils/date-mask.util';
 
 import { addWater, getActiveMealPlan, getHydrationProgress } from '../../../features/dieta/dieta.service';
@@ -31,7 +31,7 @@ function nutrients(fibras: number | null): Nutrients {
 function food(id: number, nome: string): Food {
   return {
     id,
-    codigoTaco: null,
+    codigoTaco: id + 100,
     nome,
     categoria: 'Cereais',
     kcal100g: 360,
@@ -41,14 +41,14 @@ function food(id: number, nome: string): Food {
     fibra100g: 10,
     fonte: 'TACO',
     versaoFonte: '4ª edição',
-    observacaoFonte: null,
+    observacaoFonte: 'Observação do catálogo',
     disponivelParaPrescricao: true
   };
 }
 
 function mealPlan(): MealPlan {
   const item: MealPlanItem = {
-    alimento: food(1, 'Aveia'),
+    alimento: food(1, 'Aveia, em flocos, crua'),
     quantidadeGramas: 40,
     nutrientes: { kcal: 150, proteinas: 5, carboidratos: 24, gorduras: 3, fibras: 4.2 },
     substitutos: [
@@ -79,7 +79,16 @@ function mealPlan(): MealPlan {
         id: 6,
         nome: 'Café da manhã',
         horario: '08:00',
-        itens: [item],
+        itens: [
+          item,
+          {
+            alimento: food(3, 'Banana, prata, crua'),
+            quantidadeGramas: 60.5,
+            nutrientes: { kcal: 59, proteinas: 0.8, carboidratos: 15.7, gorduras: 0.1, fibras: null },
+            substitutos: [{ alimento: food(4, 'Maçã com casca'), quantidadeGramas: 93, nutrientes: nutrients(null) }]
+          },
+          { alimento: food(5, 'Pera com casca'), quantidadeGramas: 100, nutrientes: nutrients(3), substitutos: [] }
+        ],
         totais: { kcal: 300, proteinas: 10, carboidratos: 40, gorduras: 5, fibras: 7.5 }
       }
     ]
@@ -130,25 +139,56 @@ describe('MealPlanScreen', () => {
     jest.restoreAllMocks();
   });
 
-  it('exibe fibras e substitutos informativos sem alterar o plano prescrito', async () => {
+  it('expande a informação da porção de cada alimento e preserva os totais', async () => {
     const plan = mealPlan();
     const originalPlan = JSON.stringify(plan);
     const tree = await renderPlan(plan);
-    const output = renderedText(tree);
+    const first = 'Informações nutricionais de Aveia, em flocos, crua';
+    const second = 'Informações nutricionais de Banana, prata, crua';
+    const button = (accessibilityLabel: string) => tree.root.findAllByProps({ accessibilityLabel })[0];
 
-    expect(output).toContain('Fibras');
-    expect(output).toContain('30,00 g');
-    expect(output).toContain('7,50 g');
-    expect(output).toContain('Aveia');
-    expect(output).toContain('4,20 g');
-    expect(output).toContain('Substituto informativo');
-    expect(output).toContain('Granola');
-    expect(output).toContain('75 g');
-    expect(output).toContain('Energia: 85,00 kcal');
-    expect(output).toContain('Fibras: 1,10 g');
+    expect(renderedText(tree)).toContain('Aveia, em flocos, crua');
+    expect(renderedText(tree)).toContain('40 g');
+    expect(renderedText(tree)).toContain('60,5 g');
+    expect(renderedText(tree)).not.toMatch(/TACO|4ª edição|Observação do catálogo|Granola|4,20 g/);
+    expect(button(first).props.accessibilityState.expanded).toBe(false);
+    act(() => button(first).props.onPress());
+    expect(button(first).props.accessibilityState.expanded).toBe(true);
+    expect(button(second).props.accessibilityState.expanded).toBe(false);
+    expect(renderedText(tree)).toContain('Energia: 150,00 kcal · Proteínas: 5,00 g · Carboidratos: 24,00 g · Gorduras: 3,00 g · Fibras: 4,20 g');
+    act(() => button(second).props.onPress());
+    expect(renderedText(tree)).toContain('Energia: 59,00 kcal · Proteínas: 0,80 g · Carboidratos: 15,70 g · Gorduras: 0,10 g · Fibras: —');
+    act(() => button(first).props.onPress());
+    expect(renderedText(tree)).not.toContain('4,20 g');
+    expect(button(second).props.accessibilityState.expanded).toBe(true);
+    expect(renderedText(tree)).toContain('7,50 g');
+    expect(renderedText(tree)).toContain('30,00 g');
+    expect(tree.root.findAllByProps({ testID: 'meal-swap-button-6-5' })).toHaveLength(0);
     expect(JSON.stringify(plan)).toBe(originalPlan);
+  });
 
-    act(() => tree.unmount());
+  it('mostra somente os substitutos do alimento escolhido e fecha pelo botão ou por Voltar', async () => {
+    const plan = mealPlan();
+    const originalPlan = JSON.stringify(plan);
+    const tree = await renderPlan(plan);
+
+    act(() => tree.root.findByProps({ testID: 'meal-swap-button-6-1' }).props.onPress());
+    expect(renderedText(tree)).toContain('Para substituir Aveia, em flocos, crua');
+    expect(renderedText(tree)).toContain('Granola');
+    expect(renderedText(tree)).toContain('75 g');
+    expect(renderedText(tree)).toContain('Energia: 85,00 kcal · Proteínas: 3,00 g · Carboidratos: 14,00 g · Gorduras: 2,00 g · Fibras: 1,10 g');
+    expect(renderedText(tree)).not.toMatch(/Maçã com casca|TACO|4ª edição|Observação do catálogo/);
+    act(() => tree.root.findByProps({ testID: 'meal-swap-close-button' }).props.onPress());
+    expect(renderedText(tree)).not.toContain('Granola');
+
+    act(() => tree.root.findByProps({ testID: 'meal-swap-button-6-3' }).props.onPress());
+    expect(renderedText(tree)).toContain('Para substituir Banana, prata, crua');
+    expect(renderedText(tree)).toContain('Maçã com casca');
+    expect(renderedText(tree)).toContain('93 g');
+    expect(renderedText(tree)).not.toContain('Granola');
+    act(() => tree.root.findByType(Modal).props.onRequestClose());
+    expect(renderedText(tree)).not.toContain('Maçã com casca');
+    expect(JSON.stringify(plan)).toBe(originalPlan);
   });
 
   it('aceita planos antigos sem a lista de substitutos', async () => {
@@ -168,7 +208,7 @@ describe('MealPlanScreen', () => {
     const output = renderedText(tree);
 
     expect(output).toContain('Aveia');
-    expect(output).not.toContain('Substituto informativo');
+    expect(tree.root.findAllByProps({ testID: 'meal-swap-button-6-1' })).toHaveLength(0);
 
     act(() => tree.unmount());
   });
@@ -214,19 +254,6 @@ describe('MealPlanScreen', () => {
     expect(output).toContain('Acima da meta diária (referência)');
     expect(output).toContain('300 KCAL');
     expect(output).toContain('10G PROTEÍNA');
-
-    const swapButton = tree.root.findByProps({ testID: 'meal-swap-button-6' });
-    await act(async () => {
-      swapButton.props.onPress();
-    });
-
-    expect(renderedText(tree)).toContain('Substitutos informativos');
-    expect(renderedText(tree)).toContain('Granola (75 g)');
-    const closeButton = tree.root.findByProps({ testID: 'meal-swap-close-button' });
-    await act(async () => {
-      closeButton.props.onPress();
-    });
-    expect(renderedText(tree)).toContain('300 KCAL');
 
     act(() => tree.unmount());
   });

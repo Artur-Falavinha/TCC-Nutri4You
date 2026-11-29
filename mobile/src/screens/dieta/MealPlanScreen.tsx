@@ -2,8 +2,9 @@ import { toast } from '../../components/feedback/toast';
 import { Feather } from '@expo/vector-icons';
 import { CommonActions } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useRef, useState, type ComponentRef } from 'react';
 import {
+  AccessibilityInfo,
   ActivityIndicator,
   Modal,
   Platform,
@@ -27,14 +28,13 @@ import { useAtualizacaoDieta, useCargaVigente } from '../../features/dieta/dieta
 import { dataIsoDaClinica, formatDateFromDate } from '../../core/utils/date-mask.util';
 import {
   formatDate,
-  formatFoodSource,
   formatGrams,
   formatNutrient,
   formatNutrientAmount,
   formatTime,
   nutrientEntries
 } from '../../features/dieta/dieta.formatters';
-import { HydrationProgress, Meal, MealPlan, Nutrients } from '../../features/dieta/dieta.models';
+import { FoodSubstitute, HydrationProgress, Meal, MealPlan, MealPlanItem, Nutrients } from '../../features/dieta/dieta.models';
 import { addWater, getActiveMealPlan, getHydrationProgress } from '../../features/dieta/dieta.service';
 import { RootStackParamList } from '../../navigation/types';
 import { colors, fontFamily, radius, shadows, spacing } from '../../theme/tokens';
@@ -120,26 +120,69 @@ function MealCategoryIcon({ mealName }: { mealName: string }) {
   );
 }
 
-interface SubstitutoInformativo {
-  id: string;
-  title: string;
-  subtitle: string;
+function FoodPortion({ food }: { food: FoodSubstitute }) {
+  const quantity = formatGrams(food.quantidadeGramas);
+
+  return (
+    <View style={styles.foodRow}>
+      <Text style={styles.foodName}>{food.alimento.nome}</Text>
+      <Text style={styles.foodQuantity} accessibilityLabel={`${quantity} gramas`}>
+        {quantity} g
+      </Text>
+    </View>
+  );
 }
 
-function listarSubstitutos(meal: Meal): SubstitutoInformativo[] {
-  const options: SubstitutoInformativo[] = [];
+function FoodNutrition({ nutrients }: { nutrients: Nutrients }) {
+  const details = nutrientEntries(nutrients).map(({ label, value }) => `${label}: ${value}`).join(' · ');
+  return <Text style={styles.foodMeta}>{details}</Text>;
+}
 
-  meal.itens.forEach((item) => {
-    item.substitutos?.forEach((sub, idx) => {
-      options.push({
-        id: `sub-${meal.id}-${item.alimento.id}-${sub.alimento.id}-${idx}`,
-        title: `${sub.alimento.nome} (${formatGrams(sub.quantidadeGramas)} g)`,
-        subtitle: `${Math.round(sub.nutrientes.kcal)} kcal • Substituto de ${item.alimento.nome}`
-      });
-    });
-  });
+interface PrescribedFoodProps {
+  item: MealPlanItem;
+  itemKey: string;
+  onOpenSubstitutes: () => void;
+}
 
-  return options;
+function PrescribedFood({ item, itemKey, onOpenSubstitutes }: PrescribedFoodProps) {
+  const [expanded, setExpanded] = useState(false);
+  const nutritionId = `meal-food-nutrition-${itemKey}`;
+
+  return (
+    <View style={styles.foodItem} testID={`meal-food-${itemKey}`}>
+      <FoodPortion food={item} />
+      <View style={styles.foodActions}>
+        <Pressable
+          style={({ pressed }) => [styles.foodActionBtn, pressed && styles.pressed]}
+          onPress={() => setExpanded(current => !current)}
+          accessibilityRole="button"
+          accessibilityLabel={`Informações nutricionais de ${item.alimento.nome}`}
+          accessibilityState={{ expanded }}
+          aria-expanded={expanded}
+          aria-controls={expanded ? nutritionId : undefined}
+        >
+          <Text style={styles.foodActionText}>{expanded ? '− Informações' : '+ Informações'}</Text>
+        </Pressable>
+        {item.substitutos?.length ? (
+          <Pressable
+            style={({ pressed }) => [styles.foodActionBtn, styles.swapActionBtn, pressed && styles.pressed]}
+            onPress={onOpenSubstitutes}
+            accessibilityRole="button"
+            accessibilityLabel={`Ver substitutos de ${item.alimento.nome}`}
+            testID={`meal-swap-button-${itemKey}`}
+          >
+            <Feather name="repeat" size={16} color={colors.brandDeep} aria-hidden />
+            <Text style={styles.foodActionText}>Ver substitutos</Text>
+          </Pressable>
+        ) : null}
+      </View>
+      {expanded ? (
+        <View nativeID={nutritionId}>
+          <FoodNutrition nutrients={item.nutrientes} />
+        </View>
+      ) : null}
+    </View>
+  );
 }
 
 export function MealPlanScreen({ navigation }: Props) {
@@ -159,8 +202,9 @@ export function MealPlanScreen({ navigation }: Props) {
   const dataDaSemana = new Date(diaExibido + 'T12:00:00');
   const [selectedDay, setSelectedDay] = useState(() => dataDaSemana.getDay());
   const week = semanaAtual(dataDaSemana);
-  const [swapModalMeal, setSwapModalMeal] = useState<Meal | null>(null);
+  const [swapSelection, setSwapSelection] = useState<{ mealId: number; foodId: number } | null>(null);
   const [swapSearch, setSwapSearch] = useState('');
+  const swapTitleRef = useRef<ComponentRef<typeof Text>>(null);
   const [hydration, setHydration] = useState<HydrationProgress | null>(null);
   const [hydrationError, setHydrationError] = useState('');
   const [savingWater, setSavingWater] = useState(false);
@@ -173,7 +217,7 @@ export function MealPlanScreen({ navigation }: Props) {
       diaClinica.current = dia;
       setDiaExibido(dia);
       setSelectedDay(new Date(dia + 'T12:00:00').getDay());
-      setSwapModalMeal(null);
+      setSwapSelection(null);
     }
     return executar(dia, async atual => {
       const versaoAgua = revisaoAgua.current;
@@ -190,7 +234,7 @@ export function MealPlanScreen({ navigation }: Props) {
       setLoading(false);
       setRefreshing(false);
     });
-  }, [executar, setSwapModalMeal]);
+  }, [executar]);
 
   useAtualizacaoDieta(recarregarPlano);
 
@@ -262,26 +306,12 @@ export function MealPlanScreen({ navigation }: Props) {
     : [];
   const dailyTotals = totaisRefeicoes(visibleMeals);
 
-  const openSwapModal = (meal: Meal) => {
-    setSwapSearch('');
-    setSwapModalMeal(meal);
-  };
-
-  const swapOptions = useMemo(() => {
-    if (!swapModalMeal) {
-      return [];
-    }
-    const all = listarSubstitutos(swapModalMeal);
-    const query = swapSearch.trim().toLowerCase();
-    if (!query) {
-      return all;
-    }
-    return all.filter(
-      (opt) =>
-        opt.title.toLowerCase().includes(query) ||
-        opt.subtitle.toLowerCase().includes(query)
-    );
-  }, [swapModalMeal, swapSearch]);
+  const swapItem = visibleMeals.find(meal => meal.id === swapSelection?.mealId)
+    ?.itens.find(item => item.alimento.id === swapSelection?.foodId);
+  const swapQuery = swapSearch.trim().toLocaleLowerCase('pt-BR');
+  const swapOptions = swapItem?.substitutos?.filter(
+    option => option.alimento.nome.toLocaleLowerCase('pt-BR').includes(swapQuery)
+  ) ?? [];
 
   const waterProgressRatio = hydration && hydration.metaMl > 0
     ? Math.min(hydration.consumidoMl / hydration.metaMl, 1)
@@ -334,7 +364,10 @@ export function MealPlanScreen({ navigation }: Props) {
                     isSelected && styles.dayPillActive,
                     pressed && styles.pressed
                   ]}
-                  onPress={() => setSelectedDay(index)}
+                  onPress={() => {
+                    setSelectedDay(index);
+                    setSwapSelection(null);
+                  }}
                   accessibilityRole="button"
                   accessibilityState={{ selected: isSelected }}
                   {...(Platform.OS === 'web' && { 'aria-pressed': isSelected })}
@@ -463,77 +496,18 @@ export function MealPlanScreen({ navigation }: Props) {
                           </View>
                         </View>
 
-                        {meal.itens.some(item => item.substitutos?.length) ? (
-                          <Pressable
-                            style={({ pressed }) => [styles.mealActionBtn, pressed && styles.pressed]}
-                            onPress={() => openSwapModal(meal)}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Ver substitutos de ${meal.nome}`}
-                            testID={`meal-swap-button-${meal.id}`}
-                          >
-                            <Feather name="repeat" size={16} color={colors.brandDeep} aria-hidden />
-                            <Text style={styles.mealActionText}>Ver substitutos</Text>
-                          </Pressable>
-                        ) : null}
-
                         <View style={styles.mealItemsDivider} />
 
                         {meal.itens.map((item) => (
-                          <View key={item.alimento.id} style={styles.foodItem}>
-                            <View style={styles.foodRow}>
-                              <View style={styles.foodDetails}>
-                                <Text style={styles.foodName} testID={`meal-food-${meal.id}-${item.alimento.id}`}>
-                                  {item.alimento.nome}
-                                </Text>
-                                <Text style={styles.foodMeta}>
-                                  {formatNutrient(item.nutrientes.kcal)} kcal · Fibras{' '}
-                                  {formatNutrientAmount(item.nutrientes.fibras)}
-                                </Text>
-                                <Text style={styles.foodSource}>
-                                  {formatFoodSource(item.alimento.fonte, item.alimento.versaoFonte)}
-                                  {item.alimento.codigoTaco != null
-                                    ? ` · Código TACO ${item.alimento.codigoTaco}`
-                                    : ''}
-                                </Text>
-                                {item.alimento.observacaoFonte ? (
-                                  <Text style={styles.foodSource}>
-                                    Observação: {item.alimento.observacaoFonte}
-                                  </Text>
-                                ) : null}
-                              </View>
-                              <Text
-                                style={styles.foodQuantity}
-                                accessibilityLabel={`${formatGrams(item.quantidadeGramas)} gramas`}
-                              >
-                                {formatGrams(item.quantidadeGramas)} g
-                              </Text>
-                            </View>
-                            {item.substitutos?.length ? (
-                              <View style={styles.substitutions}>
-                                {item.substitutos.map((substitute, index) => (
-                                  <View
-                                    key={`${substitute.alimento.id}-${index}`}
-                                    style={styles.substituteCard}
-                                  >
-                                    <Text style={styles.substituteLabel}>Substituto informativo</Text>
-                                    <View style={styles.substituteFoodRow}>
-                                      <Text style={styles.substituteFoodName}>
-                                        {substitute.alimento.nome}
-                                      </Text>
-                                      <Text style={styles.foodQuantity}>
-                                        {formatGrams(substitute.quantidadeGramas)} g
-                                      </Text>
-                                    </View>
-                                    <Text style={styles.substituteNutrition}>
-                                      {nutrientEntries(substitute.nutrientes)
-                                        .map((entry) => `${entry.label}: ${entry.value}`)
-                                        .join(' · ')}
-                                    </Text>
-                                  </View>
-                                ))}
-                              </View>
-                            ) : null}
-                          </View>
+                          <PrescribedFood
+                            key={item.alimento.id}
+                            item={item}
+                            itemKey={`${meal.id}-${item.alimento.id}`}
+                            onOpenSubstitutes={() => {
+                              setSwapSearch('');
+                              setSwapSelection({ mealId: meal.id, foodId: item.alimento.id });
+                            }}
+                          />
                         ))}
                         <View style={styles.mealTotals}>
                           <Text style={styles.mealTotalsTitle}>Total da refeição</Text>
@@ -634,19 +608,33 @@ export function MealPlanScreen({ navigation }: Props) {
         )}
       </ScrollView>
 
-      <Modal
-        visible={swapModalMeal !== null}
+      {swapItem?.substitutos?.length ? <Modal
+        visible
         transparent
         animationType="fade"
-        onRequestClose={() => setSwapModalMeal(null)}
+        aria-labelledby="meal-swap-title"
+        aria-describedby="meal-swap-food"
+        onRequestClose={() => setSwapSelection(null)}
+        onShow={() => {
+          if (Platform.OS !== 'web' && swapTitleRef.current) {
+            AccessibilityInfo.sendAccessibilityEvent(swapTitleRef.current, 'focus');
+          }
+        }}
       >
-        <View style={styles.modalBackdrop} testID="meal-swap-modal">
+        <SafeAreaView style={styles.modalBackdrop} testID="meal-swap-modal">
           <View style={styles.modalCard} accessibilityViewIsModal>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle} accessibilityRole="header">Substitutos informativos</Text>
+              <Text
+                ref={swapTitleRef}
+                nativeID="meal-swap-title"
+                style={styles.modalTitle}
+                accessibilityRole="header"
+              >
+                Substitutos informativos
+              </Text>
               <Pressable
                 style={({ pressed }) => [styles.modalCloseBtn, pressed && styles.pressed]}
-                onPress={() => setSwapModalMeal(null)}
+                onPress={() => setSwapSelection(null)}
                 accessibilityRole="button"
                 accessibilityLabel="Fechar substitutos informativos"
                 testID="meal-swap-close-button"
@@ -655,7 +643,10 @@ export function MealPlanScreen({ navigation }: Props) {
               </Pressable>
             </View>
 
-            <View style={styles.modalSearchWrap}>
+            <ScrollView style={styles.modalScroll} contentContainerStyle={styles.modalOptionsList} keyboardShouldPersistTaps="handled">
+              <Text nativeID="meal-swap-food" style={styles.foodMeta}>
+                Para substituir {swapItem.alimento.nome}
+              </Text>
               <TextInput
                 style={styles.modalSearchInput}
                 placeholder="Buscar substituto..."
@@ -665,19 +656,17 @@ export function MealPlanScreen({ navigation }: Props) {
                 onChangeText={setSwapSearch}
                 testID="meal-swap-search-input"
               />
-            </View>
-
-            <ScrollView style={styles.modalScroll} contentContainerStyle={styles.modalOptionsList} keyboardShouldPersistTaps="handled">
               {swapOptions.map((option) => (
-                <View key={option.id} style={styles.modalOptionCard}>
-                  <Text style={styles.modalOptionTitle}>{option.title}</Text>
-                  <Text style={styles.modalOptionSubtitle}>{option.subtitle}</Text>
+                <View key={option.alimento.id} style={styles.modalOptionCard}>
+                  <FoodPortion food={option} />
+                  <FoodNutrition nutrients={option.nutrientes} />
                 </View>
               ))}
+              {!swapOptions.length ? <Text style={styles.foodMeta}>Nenhum substituto encontrado.</Text> : null}
             </ScrollView>
           </View>
-        </View>
-      </Modal>
+        </SafeAreaView>
+      </Modal> : null}
     </SafeAreaView>
   );
 }
@@ -766,28 +755,19 @@ const styles = StyleSheet.create({
   mealMacroBadgesRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xxs, paddingTop: spacing.xxs },
   mealMacroBadge: { backgroundColor: colors.pageAlt, borderRadius: radius.sm, paddingHorizontal: spacing.xs, paddingVertical: 2 },
   mealMacroBadgeText: { color: colors.text, fontFamily: fontFamily.bold, fontSize: 11, lineHeight: 16, fontVariant: ['tabular-nums'] },
-  mealActionBtn: {
-    minHeight: 48, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: spacing.xs,
-    backgroundColor: colors.confirmedBackground, paddingHorizontal: spacing.sm, paddingVertical: spacing.xxs, borderRadius: radius.md
-  },
-  mealActionText: { flexShrink: 1, color: colors.brandDeep, fontFamily: fontFamily.bold, fontSize: 14, lineHeight: 20 },
   mealItemsDivider: { height: 1, backgroundColor: colors.border },
-  foodItem: { gap: spacing.xs, borderBottomWidth: 1, borderBottomColor: colors.border, paddingBottom: spacing.sm },
+  foodItem: { gap: spacing.xxs, borderBottomWidth: 1, borderBottomColor: colors.border, paddingBottom: spacing.xs },
   foodRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', gap: spacing.xs },
-  foodDetails: { flexGrow: 1, flexShrink: 1, flexBasis: 140, gap: spacing.xxs },
-  foodName: { color: colors.text, fontFamily: fontFamily.bold, fontSize: 15, lineHeight: 22 },
+  foodName: { flexGrow: 1, flexShrink: 1, flexBasis: 140, color: colors.text, fontFamily: fontFamily.bold, fontSize: 15, lineHeight: 22 },
   foodMeta: { color: colors.textSecondary, fontFamily: fontFamily.regular, fontSize: 13, lineHeight: 19 },
-  foodSource: { color: colors.textSecondary, fontFamily: fontFamily.regular, fontSize: 12, lineHeight: 18 },
-  foodQuantity: { flexShrink: 1, color: colors.brandDeep, fontFamily: fontFamily.bold, fontSize: 14, fontVariant: ['tabular-nums'] },
-  substitutions: { gap: spacing.xs },
-  substituteCard: {
-    backgroundColor: colors.page, borderRadius: radius.md, padding: spacing.sm, gap: spacing.xxs,
-    borderLeftWidth: 2, borderLeftColor: colors.brand
+  foodQuantity: { flexShrink: 1, color: colors.brandDeep, fontFamily: fontFamily.bold, fontSize: 14, lineHeight: 22, fontVariant: ['tabular-nums'] },
+  foodActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xxs },
+  foodActionBtn: {
+    minHeight: 48, maxWidth: '100%', flexDirection: 'row', alignItems: 'center',
+    gap: spacing.xs, paddingHorizontal: spacing.xs, paddingVertical: spacing.xxs, borderRadius: radius.md
   },
-  substituteLabel: { color: colors.brandDeep, fontFamily: fontFamily.bold, fontSize: 12 },
-  substituteFoodRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: spacing.xs },
-  substituteFoodName: { flex: 1, minWidth: 0, color: colors.text, fontFamily: fontFamily.semibold, fontSize: 14, lineHeight: 20 },
-  substituteNutrition: { color: colors.textSecondary, fontFamily: fontFamily.regular, fontSize: 12, lineHeight: 18 },
+  swapActionBtn: { backgroundColor: colors.confirmedBackground },
+  foodActionText: { flexShrink: 1, color: colors.brandDeep, fontFamily: fontFamily.bold, fontSize: 14, lineHeight: 20 },
   mealTotals: { backgroundColor: colors.confirmedBackground, borderRadius: radius.md, padding: spacing.sm, gap: spacing.xxs },
   mealTotalsTitle: { color: colors.brandDeep, fontFamily: fontFamily.bold, fontSize: 13 },
   mealTotalsText: { color: colors.text, fontFamily: fontFamily.regular, fontSize: 13, lineHeight: 20 },
@@ -820,7 +800,6 @@ const styles = StyleSheet.create({
     width: 48, height: 48, borderRadius: radius.md, backgroundColor: colors.pageAlt,
     alignItems: 'center', justifyContent: 'center'
   },
-  modalSearchWrap: { width: '100%' },
   modalSearchInput: {
     minHeight: 48, backgroundColor: colors.page, borderColor: colors.border, borderWidth: 1, borderRadius: radius.md,
     paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, color: colors.text, fontFamily: fontFamily.regular, fontSize: 16
@@ -831,8 +810,6 @@ const styles = StyleSheet.create({
     gap: spacing.xxs, padding: spacing.sm, borderRadius: radius.md,
     borderWidth: 1, borderColor: colors.border, backgroundColor: colors.page
   },
-  modalOptionTitle: { color: colors.text, fontFamily: fontFamily.bold, fontSize: 15, lineHeight: 22 },
-  modalOptionSubtitle: { color: colors.textSecondary, fontFamily: fontFamily.regular, fontSize: 13, lineHeight: 19 },
   stateCard: {
     backgroundColor: colors.card, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border,
     padding: spacing.lg, alignItems: 'center', gap: spacing.xs
