@@ -1,4 +1,5 @@
 import * as DocumentPicker from 'expo-document-picker';
+import { File as ExpoFile } from 'expo-file-system';
 import { Platform } from 'react-native';
 import { convertFormDataAsync } from 'expo/src/winter/fetch/convertFormData';
 
@@ -15,21 +16,10 @@ import {
 } from '../exames.service';
 
 const mockBytesPorUri = new Map<string, () => Promise<Uint8Array>>();
-const mockBase64PorUri = new Map<string, () => Promise<string>>();
 const mockSizePorUri = new Map<string, number>();
 
 jest.mock('expo-document-picker', () => ({
   getDocumentAsync: jest.fn()
-}));
-
-jest.mock('expo-file-system/legacy', () => ({
-  readAsStringAsync: jest.fn(async (uri: string) => {
-    const reader = mockBase64PorUri.get(uri);
-    if (!reader) {
-      throw new Error(`FileNotFoundException: ${uri}`);
-    }
-    return reader();
-  })
 }));
 
 jest.mock('expo-file-system', () => {
@@ -61,17 +51,26 @@ jest.mock('../../../core/api/api-client', () => ({
 
 describe('API de exames', () => {
   const originalOS = Platform.OS;
+  const formDataWeb = globalThis.FormData;
+  const { default: FormDataNativo } = jest.requireActual<{ default: typeof FormData }>(
+    'react-native/Libraries/Network/FormData'
+  );
+  const { installFormDataPatch } = jest.requireActual<typeof import('expo/src/winter/FormData')>(
+    'expo/src/winter/FormData'
+  );
+  installFormDataPatch(FormDataNativo);
 
   beforeEach(() => {
     jest.clearAllMocks();
     mockBytesPorUri.clear();
-    mockBase64PorUri.clear();
     mockSizePorUri.clear();
     Platform.OS = 'android';
+    globalThis.FormData = FormDataNativo;
   });
 
-  afterAll(() => {
+  afterEach(() => {
     Platform.OS = originalOS;
+    globalThis.FormData = formDataWeb;
   });
 
   it('carrega as páginas reais sem fabricar pedidos', async () => {
@@ -145,21 +144,21 @@ describe('API de exames', () => {
       expect(resposta.arquivoNome).toBe(arq.nome);
       const [rota, formEnviado] = (apiClient.postForm as jest.Mock).mock.lastCall as [string, FormData];
       expect(rota).toBe('/usuarios/me/exames/12/arquivo?versao=1');
+      expect(formEnviado.get('arquivo')).toBeInstanceOf(ExpoFile);
 
       const { body, boundary } = await convertFormDataAsync(formEnviado);
       const textoMultipart = new TextDecoder().decode(body);
       expect(textoMultipart).toContain(`--${boundary}`);
       expect(textoMultipart).toContain(`content-disposition: form-data; name="arquivo"; filename="${arq.nome}"`);
       expect(textoMultipart).toContain(`content-type: ${arq.tipo}`);
-      expect(body.byteLength).toBeGreaterThan(arq.bytes.byteLength);
+      expect(Buffer.from(body).includes(Buffer.from(arq.bytes))).toBe(true);
     }
   });
 
-  it('usa fallback base64 via expo-file-system/legacy quando ExpoFile.bytes falha no Expo Go', async () => {
+  it('recupera a URI duplamente codificada sem trocar o nome de envio', async () => {
     const uriExpoGo = 'file:///data/user/0/host.exp.exponent/cache/ExperienceData/%252540anonymous/DocumentPicker/laudo.pdf';
-    const uriDecodificada = decodeURIComponent(uriExpoGo);
-    // "%PDF" em base64 é "JVBERg=="
-    mockBase64PorUri.set(uriDecodificada, async () => 'JVBERg==');
+    const uriDecodificada = decodeURI(uriExpoGo);
+    mockBytesPorUri.set(uriDecodificada, async () => new Uint8Array([0x25, 0x50, 0x44, 0x46]));
     (apiClient.postForm as jest.Mock).mockResolvedValueOnce({
       id: 15,
       nome: 'Vitamina D',
@@ -220,6 +219,25 @@ describe('API de exames', () => {
     expect(apiClient.postForm).not.toHaveBeenCalled();
   });
 
+  it('distingue falha na preparação do multipart de falha na conexão', async () => {
+    const uri = 'file:///cache/laudo.pdf';
+    mockBytesPorUri.set(uri, async () => new Uint8Array([0x25, 0x50, 0x44, 0x46]));
+    const append = jest.spyOn(FormData.prototype, 'append').mockImplementationOnce(() => {
+      throw new TypeError('Unsupported FormDataPart implementation');
+    });
+    try {
+      await expect(enviarResultadoExame(10, {
+        versao: 0,
+        arquivo: { nome: 'laudo.pdf', tipo: 'application/pdf', uri }
+      })).rejects.toThrow(
+        new ExameArquivoError('Não foi possível preparar o arquivo selecionado. Tente selecionar novamente.')
+      );
+      expect(apiClient.postForm).not.toHaveBeenCalled();
+    } finally {
+      append.mockRestore();
+    }
+  });
+
   it('rejeita arquivo nativo vazio ou acima de 5 MiB ao ler o conteúdo real', async () => {
     const uriVazio = 'file:///cache/vazio.pdf';
     mockBytesPorUri.set(uriVazio, async () => new Uint8Array(0));
@@ -243,6 +261,7 @@ describe('API de exames', () => {
 
   it('preserva o envio pela versão web com File e propaga erros da API e de rede', async () => {
     Platform.OS = 'web';
+    globalThis.FormData = formDataWeb;
     const webBlob = new Blob([new Uint8Array([0x25, 0x50, 0x44, 0x46])], {
       type: 'application/pdf'
     });

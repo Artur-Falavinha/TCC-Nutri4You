@@ -1,6 +1,5 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { File as ExpoFile } from 'expo-file-system';
-import { readAsStringAsync } from 'expo-file-system/legacy';
 import { Platform } from 'react-native';
 
 import { apiClient } from '../../core/api/api-client';
@@ -119,205 +118,43 @@ export async function listarMeusExames(): Promise<ExamePedido[]> {
   return itens;
 }
 
-const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-
-function decodificarBase64(entrada: string): Uint8Array {
-  const limpo = entrada
-    .replace(/^data:[^;]+;base64,/i, '')
-    .replace(/[^A-Za-z0-9+/=]/g, '');
-  if (!limpo) {
-    return new Uint8Array(0);
+function urisArquivoNativo(uri: string): string[] {
+  try {
+    return uri.includes('%25') ? [uri, decodeURI(uri)] : [uri];
+  } catch {
+    return [uri];
   }
-  const padding = limpo.endsWith('==') ? 2 : limpo.endsWith('=') ? 1 : 0;
-  const tamanho = Math.max(0, Math.floor((limpo.length * 3) / 4) - padding);
-  const saida = new Uint8Array(tamanho);
-  let indiceSaida = 0;
-
-  for (let i = 0; i < limpo.length; i += 4) {
-    const c0 = BASE64_ALPHABET.indexOf(limpo[i]);
-    const c1 = BASE64_ALPHABET.indexOf(limpo[i + 1]);
-    const c2 = limpo[i + 2] === '=' ? 0 : BASE64_ALPHABET.indexOf(limpo[i + 2]);
-    const c3 = limpo[i + 3] === '=' ? 0 : BASE64_ALPHABET.indexOf(limpo[i + 3]);
-    if (c0 < 0 || c1 < 0 || c2 < 0 || c3 < 0) {
-      throw new Error('Base64 inválido.');
-    }
-    const triplo = (c0 << 18) | (c1 << 12) | (c2 << 6) | c3;
-    if (indiceSaida < tamanho) saida[indiceSaida++] = (triplo >> 16) & 0xff;
-    if (indiceSaida < tamanho) saida[indiceSaida++] = (triplo >> 8) & 0xff;
-    if (indiceSaida < tamanho) saida[indiceSaida++] = triplo & 0xff;
-  }
-
-  return saida;
 }
 
-function normalizarBytes(valor: unknown): Uint8Array | null {
-  if (valor instanceof Uint8Array) {
-    const copia = new Uint8Array(valor.byteLength);
-    copia.set(valor);
-    return copia;
-  }
-  if (valor instanceof ArrayBuffer) {
-    const copia = new Uint8Array(valor.byteLength);
-    copia.set(new Uint8Array(valor));
-    return copia;
-  }
-  if (ArrayBuffer.isView(valor)) {
-    const visao = new Uint8Array(valor.buffer, valor.byteOffset, valor.byteLength);
-    const copia = new Uint8Array(visao.byteLength);
-    copia.set(visao);
-    return copia;
-  }
-  if (
-    typeof valor === 'object' &&
-    valor !== null &&
-    'byteLength' in valor &&
-    typeof (valor as { byteLength: unknown }).byteLength === 'number' &&
-    'buffer' in valor &&
-    (valor as { buffer: unknown }).buffer instanceof ArrayBuffer
-  ) {
-    const obj = valor as { buffer: ArrayBuffer; byteOffset?: number; byteLength: number };
-    const visao = new Uint8Array(obj.buffer, obj.byteOffset ?? 0, obj.byteLength);
-    const copia = new Uint8Array(visao.byteLength);
-    copia.set(visao);
-    return copia;
-  }
-  return null;
-}
-
-async function lerBytesArquivoNativo(
-  uri: string
-): Promise<{ bytes: Uint8Array; origem: ExpoFile | null }> {
-  const urisCandidatas = [uri];
-  if (uri.includes('%25')) {
+async function prepararArquivoNativoMultipart(
+  uri: string,
+  nome: string,
+  tipo: string
+): Promise<ExpoFile> {
+  for (const candidato of urisArquivoNativo(uri)) {
     try {
-      const decodificada = decodeURIComponent(uri);
-      if (decodificada && decodificada !== uri) {
-        urisCandidatas.push(decodificada);
-      }
-    } catch {
-      // ignora URI malformada
-    }
-  }
-
-  let origemInstancia: ExpoFile | null = null;
-  let ultimoErro: unknown = null;
-
-  for (const uriCandidata of urisCandidatas) {
-    try {
-      const candidato = new ExpoFile(uriCandidata);
-      origemInstancia ??= candidato;
-      if (typeof candidato.size === 'number' && candidato.size > MAX_EXAM_FILE_SIZE_BYTES) {
+      const arquivo = new ExpoFile(candidato);
+      if (arquivo.size > MAX_EXAM_FILE_SIZE_BYTES) {
         throw new ExameArquivoError('Envie um arquivo não vazio de até 5 MiB.');
       }
+      const bytes = await arquivo.bytes();
+      const erro = validarArquivoExame({ nome, tipo, tamanhoBytes: bytes.byteLength });
+      if (erro) throw new ExameArquivoError(erro);
 
-      if (typeof candidato.bytes === 'function') {
-        try {
-          const lido = normalizarBytes(await candidato.bytes());
-          if (lido) {
-            return { bytes: lido, origem: candidato };
-          }
-        } catch (erroBytes) {
-          ultimoErro = erroBytes;
-        }
-      }
-
-      if (typeof candidato.base64 === 'function') {
-        try {
-          const b64 = await candidato.base64();
-          if (typeof b64 === 'string') {
-            return { bytes: decodificarBase64(b64), origem: candidato };
-          }
-        } catch (erroBase64) {
-          ultimoErro = erroBase64;
-        }
-      }
-
-      if (typeof candidato.arrayBuffer === 'function') {
-        try {
-          const lido = normalizarBytes(await candidato.arrayBuffer());
-          if (lido) {
-            return { bytes: lido, origem: candidato };
-          }
-        } catch (erroBuffer) {
-          ultimoErro = erroBuffer;
-        }
-      }
-    } catch (erroArquivo) {
-      if (erroArquivo instanceof ExameArquivoError) {
-        throw erroArquivo;
-      }
-      ultimoErro = erroArquivo;
-    }
-
-    if (typeof readAsStringAsync === 'function') {
-      try {
-        const b64 = await readAsStringAsync(uriCandidata, { encoding: 'base64' });
-        if (typeof b64 === 'string') {
-          return { bytes: decodificarBase64(b64), origem: origemInstancia };
-        }
-      } catch (erroLegacy) {
-        ultimoErro = erroLegacy;
-      }
+      // O seletor usa um nome temporário no cache. O fetch do Expo lê bytes() ao montar o multipart.
+      return Object.defineProperties(arquivo, {
+        name: { value: nome },
+        type: { value: tipo },
+        bytes: { value: async () => bytes }
+      });
+    } catch (failure) {
+      if (failure instanceof ExameArquivoError) throw failure;
     }
   }
 
-  if (typeof __DEV__ !== 'undefined' && __DEV__ && ultimoErro) {
-    console.warn('[Exames] Falha ao ler arquivo local:', ultimoErro);
-  }
   throw new ExameArquivoError(
     'Não foi possível ler o arquivo selecionado. Selecione novamente e tente enviar.'
   );
-}
-
-async function prepararArquivoNativoMultipart(arquivo: {
-  uri: string;
-  nome: string;
-  tipo: string;
-}): Promise<Blob> {
-  const { bytes, origem } = await lerBytesArquivoNativo(arquivo.uri);
-
-  const erroConteudo = validarArquivoExame({
-    nome: arquivo.nome,
-    tipo: arquivo.tipo,
-    tamanhoBytes: bytes.byteLength
-  });
-  if (erroConteudo) {
-    throw new ExameArquivoError(erroConteudo);
-  }
-
-  const copiarBuffer = (): ArrayBuffer => {
-    const copia = new ArrayBuffer(bytes.byteLength);
-    new Uint8Array(copia).set(bytes);
-    return copia;
-  };
-
-  let baseBlob: Blob;
-  try {
-    baseBlob = new Blob([copiarBuffer()], { type: arquivo.tipo });
-  } catch {
-    baseBlob = Object.create(
-      typeof Blob !== 'undefined' && Blob.prototype ? Blob.prototype : (origem ?? Object.prototype)
-    ) as Blob;
-  }
-
-  return Object.defineProperties(baseBlob, {
-    uri: { value: arquivo.uri, enumerable: true, configurable: true, writable: true },
-    name: { value: arquivo.nome, enumerable: true, configurable: true, writable: true },
-    type: { value: arquivo.tipo, enumerable: true, configurable: true, writable: true },
-    size: { value: bytes.byteLength, enumerable: true, configurable: true, writable: true },
-    bytes: {
-      value: async () => new Uint8Array(copiarBuffer()),
-      enumerable: true,
-      configurable: true,
-      writable: true
-    },
-    arrayBuffer: {
-      value: async () => copiarBuffer(),
-      enumerable: true,
-      configurable: true,
-      writable: true
-    }
-  });
 }
 
 export async function enviarResultadoExame(
@@ -336,28 +173,24 @@ export async function enviarResultadoExame(
   });
   if (erro) throw new ExameArquivoError(erro);
 
-  const form = new FormData();
-  if (Platform.OS === 'web') {
-    if (!payload.arquivo.file) {
-      throw new ExameArquivoError('Selecione novamente o arquivo para envio.');
+  let form: FormData;
+  try {
+    form = new FormData();
+    if (Platform.OS === 'web') {
+      const file = payload.arquivo.file;
+      if (!file) throw new ExameArquivoError('Selecione novamente o arquivo para envio.');
+      const erroWeb = validarArquivoExame({ nome, tipo, tamanhoBytes: file.size });
+      if (erroWeb) throw new ExameArquivoError(erroWeb);
+      form.append('arquivo', file.type ? file : new File([file], nome, { type: tipo }), nome);
+    } else {
+      const uri = payload.arquivo.uri;
+      if (!uri) throw new ExameArquivoError('Selecione novamente o arquivo para envio.');
+      const arquivo = await prepararArquivoNativoMultipart(uri, nome, tipo);
+      form.append('arquivo', arquivo);
     }
-    const erroWeb = validarArquivoExame({
-      nome,
-      tipo,
-      tamanhoBytes: payload.arquivo.file.size
-    });
-    if (erroWeb) throw new ExameArquivoError(erroWeb);
-    form.append('arquivo', payload.arquivo.file, nome);
-  } else {
-    if (!payload.arquivo.uri) {
-      throw new ExameArquivoError('Selecione novamente o arquivo para envio.');
-    }
-    const arquivoNativo = await prepararArquivoNativoMultipart({
-      uri: payload.arquivo.uri,
-      nome,
-      tipo
-    });
-    form.append('arquivo', arquivoNativo, nome);
+  } catch (failure) {
+    if (failure instanceof ExameArquivoError) throw failure;
+    throw new ExameArquivoError('Não foi possível preparar o arquivo selecionado. Tente selecionar novamente.');
   }
   return apiClient.postForm<ExamePedido>(
     `/usuarios/me/exames/${exameId}/arquivo?versao=${payload.versao}`,
