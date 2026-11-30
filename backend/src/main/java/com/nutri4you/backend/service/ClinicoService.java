@@ -9,6 +9,7 @@ import com.nutri4you.backend.dto.ContagemDTO;
 import com.nutri4you.backend.dto.DashboardPacienteDTO;
 import com.nutri4you.backend.dto.HistoricoResponse;
 import com.nutri4you.backend.dto.PacienteResponseDTO;
+import com.nutri4you.backend.dto.PrescricaoDTO.Nutrientes;
 import com.nutri4you.backend.model.AvaliacaoAntropometrica;
 import com.nutri4you.backend.model.Consulta;
 import com.nutri4you.backend.model.ConsumoDiario;
@@ -23,6 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import static com.nutri4you.backend.service.MedidasAntropometricas.*;
+import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -50,19 +52,22 @@ public class ClinicoService {
     private final ConsumoDiarioRepository consumoDiarioRepository;
     private final PlanoAlimentarRepository planoAlimentarRepository;
     private final ConsumoRefeicaoService consumoRefeicoes;
+    private final Clock relogio;
 
     public ClinicoService(
             GestaoPacienteService gestaoPacienteService,
             AvaliacaoAntropometricaRepository avaliacaoRepository,
             ConsultaRepository consultaRepository,
             ConsumoDiarioRepository consumoDiarioRepository,
-            PlanoAlimentarRepository planoAlimentarRepository, ConsumoRefeicaoService consumoRefeicoes) {
+            PlanoAlimentarRepository planoAlimentarRepository, ConsumoRefeicaoService consumoRefeicoes,
+            Clock relogio) {
         this.gestaoPacienteService = gestaoPacienteService;
         this.avaliacaoRepository = avaliacaoRepository;
         this.consultaRepository = consultaRepository;
         this.consumoDiarioRepository = consumoDiarioRepository;
         this.planoAlimentarRepository = planoAlimentarRepository;
         this.consumoRefeicoes = consumoRefeicoes;
+        this.relogio = relogio;
     }
 
     @Transactional
@@ -144,12 +149,12 @@ public class ClinicoService {
 
     @Transactional(readOnly = true)
     public DashboardPacienteDTO dashboardPaciente(Paciente paciente) {
-        ConsumoProgressoDTO consumo = consumoDiarioProgresso(paciente);
-        DashboardPacienteDTO.DietaResumoDTO dietaAtiva = buscarPlanoAtivo(paciente.getId())
-                .map(this::paraDietaResumo)
-                .orElse(null);
-
-        LocalDateTime agora = LocalDateTime.now(FUSO_HORARIO);
+        LocalDateTime agora = LocalDateTime.now(relogio);
+        LocalDate hoje = agora.toLocalDate();
+        var planoAtivo = buscarPlanoAtivo(paciente.getId(), hoje);
+        var dietaAtiva = planoAtivo.map(this::paraDietaResumo).orElse(null);
+        var totais = planoAtivo.map(plano -> consumoRefeicoes.totaisDaDieta(plano, hoje)).orElse(null);
+        ConsumoProgressoDTO consumo = totais == null ? null : paraConsumoDaDieta(totais.consumido(), dietaAtiva);
 
         DashboardPacienteDTO.ProximaConsultaDTO proximaConsulta = consultaRepository
                 .findByPaciente_IdOrderByDataHoraDesc(paciente.getId())
@@ -164,25 +169,24 @@ public class ClinicoService {
                         c.getStatus()))
                 .orElse(null);
 
-        return new DashboardPacienteDTO(paciente.getNome(), consumo, proximaConsulta, dietaAtiva);
+        return new DashboardPacienteDTO(paciente.getNome(), consumo, proximaConsulta, dietaAtiva,
+                totais == null ? null : totais.prescrito());
     }
 
-    private Optional<PlanoAlimentar> buscarPlanoAtivo(Integer pacienteId) {
-        List<PlanoAlimentar> planos = planoAlimentarRepository.findByPaciente_IdOrderByIdDesc(pacienteId);
-        LocalDate hoje = LocalDate.now(FUSO_HORARIO);
+    private ConsumoProgressoDTO paraConsumoDaDieta(Nutrientes consumido, DashboardPacienteDTO.DietaResumoDTO dieta) {
+        return new ConsumoProgressoDTO("Hoje",
+                nullableNumero(consumido.kcal()), dieta.metaKcal(),
+                nullableNumero(consumido.proteinas()), dieta.metaProteina(),
+                nullableNumero(consumido.carboidratos()), dieta.metaCarboidratos(),
+                nullableNumero(consumido.gorduras()), dieta.metaGordura());
+    }
 
-
-        Optional<PlanoAlimentar> publicadoVigente = planos.stream()
-                .filter(plano -> "PUBLICADO".equalsIgnoreCase(plano.getStatus()))
-                .filter(plano -> plano.getVigenciaInicio() == null || !plano.getVigenciaInicio().isAfter(hoje))
-                .filter(plano -> plano.getVigenciaFim() == null || !plano.getVigenciaFim().isBefore(hoje))
-                .findFirst();
-
-        return publicadoVigente;
+    private Optional<PlanoAlimentar> buscarPlanoAtivo(Integer pacienteId, LocalDate hoje) {
+        return planoAlimentarRepository.sobrepostos(pacienteId, hoje, hoje).stream().findFirst();
     }
 
     private Optional<MetasNutricionais> buscarMetasNutricionais(Integer pacienteId) {
-        return buscarPlanoAtivo(pacienteId).map(this::paraMetas);
+        return buscarPlanoAtivo(pacienteId, LocalDate.now(FUSO_HORARIO)).map(this::paraMetas);
     }
 
     private MetasNutricionais paraMetas(PlanoAlimentar plano) {
@@ -347,6 +351,7 @@ public class ClinicoService {
     private ConsultaResumoDTO paraConsulta(Consulta consulta) {
         return new ConsultaResumoDTO(
                 consulta.getId(),
+                consulta.getPaciente().getId(),
                 consulta.getPaciente().getNome(),
                 consulta.getDataHora());
     }

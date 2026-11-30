@@ -1,9 +1,9 @@
 <section class="workspace">
     <header class="patient-header page-header">
       <div>
-        <h1>{{ data?.paciente?.nome || 'Pacientes' }}</h1>
+        <app-titulo-paciente [nome]="data?.paciente?.nome || 'Pacientes'" [pacienteId]="data?.paciente ? patientId : null" />
         @if (hasRoutePatient && patientId) {
-          <app-patient-tabs [patientId]="patientId" />
+          <app-patient-tabs [patientId]="patientId" (reabrir)="cancel()" />
         }
       </div>
     </header>
@@ -19,7 +19,6 @@
           }
         </div>
       }
-      @if (message) { <p class="anamnese-alert" role="status">{{ message }}</p> }
       @if (auth.authenticated) {
         @if (!hasRoutePatient) {
           <app-ui-select
@@ -32,24 +31,27 @@
           />
         }
         @if (loading) { <p role="status">Carregando...</p> }
-        @else if (!patients.length && !error) { <p>Nenhum paciente vinculado.</p> }
+        @else if (!hasRoutePatient && !patients.length && !error) { <p>Nenhum paciente vinculado.</p> }
 
         @if (data && !loading) {
-          @if (!editing) {
+          @if (!editing && data.preenchimentoAnterior === null && !data.finalizadaEm) {
+            <app-estado-vazio
+              [imagem]="{ url: '/anamnese/sem-anamnese.webp', largura: 840, altura: 504 }"
+              titulo="Nenhuma anamnese cadastrada"
+              descricao="Preencha o questionário para registrar o histórico e os hábitos do paciente."
+            >
+              <app-ui-button label="Nova anamnese" icon="plus-circle" [fullWidth]="false"
+                [disabled]="saving" (click)="startEditing()" />
+            </app-estado-vazio>
+          } @else if (!editing) {
             <section class="anamnese-overview">
               <div>
                 <h2>Anamnese</h2>
-                <p class="anamnese-status">{{ data.status === 'NAO_INICIADA' ? 'Não iniciada' : data.status === 'RASCUNHO' ? 'Rascunho salvo' : 'Finalizada' }}</p>
-                @if (data.finalizadaEm) { <p>Finalizada em {{ data.finalizadaEm | date:'dd/MM/yyyy HH:mm' }}</p> }
-                @if (data.atualizadaEm) { <p>Última atualização: {{ data.atualizadaEm | date:'dd/MM/yyyy HH:mm' }}</p> }
+                @if (data.finalizadaEm) { <p>Salva em {{ data.finalizadaEm | date:'dd/MM/yyyy HH:mm' }}</p> }
               </div>
               <div class="actions">
-                @if (data.rascunho !== null) {
-                  <app-ui-button label="Descartar rascunho" variant="secondary" [fullWidth]="false" (click)="discardDraft()" [disabled]="saving" />
-                }
                 <app-ui-button
-                  [label]="data.rascunho !== null ? 'Continuar rascunho' : data.finalizadaEm ? 'Editar anamnese' : 'Nova Anamnese'"
-                  [icon]="data.rascunho === null && !data.finalizadaEm ? 'plus' : ''"
+                  label="Editar anamnese"
                   [fullWidth]="false"
                   (click)="startEditing()"
                   [disabled]="saving"
@@ -57,7 +59,7 @@
               </div>
             </section>
             @if (!data.finalizadaEm) {
-              <p class="anamnese-empty">{{ data.rascunho !== null ? 'Anamnese em preenchimento.' : 'Nenhuma anamnese cadastrada.' }}</p>
+              <p class="anamnese-empty">Nenhuma anamnese salva.</p>
             } @else {
               @for (section of sections; track section) {
                 <section class="form-section anamnese-summary">
@@ -65,15 +67,23 @@
                   <dl>
                     @for (field of fieldsFor(section); track field.key) {
                       @if (visible(field, data.respostas)) {
-                        <div><dt>{{ field.label }}</dt><dd>{{ display(data.respostas[field.key]) }}</dd></div>
+                        <div><dt>{{ field.label }}</dt><dd>{{ display(field.key, data.respostas[field.key]) }}</dd></div>
                       }
                     }
                   </dl>
                 </section>
               }
+              <section class="form-section anamnese-observacoes" aria-labelledby="observacoes-leitura">
+                <h2 id="observacoes-leitura">Observações do nutricionista</h2>
+                <p class="observacoes-identificacao">Registro do profissional</p>
+                <p class="observacoes-texto">{{ data.observacoesNutricionista || 'Não informado' }}</p>
+              </section>
             }
           } @else {
-            <form #formElement class="anamnese-form" (ngSubmit)="save(false, formElement)" novalidate>
+            <form #formElement class="anamnese-form" (ngSubmit)="save(formElement)" novalidate>
+              @if (data.preenchimentoAnterior !== null) {
+                <p class="anamnese-preenchimento">Um preenchimento anterior foi recuperado e será incorporado ao salvar a anamnese.</p>
+              }
               <section class="form-section" aria-labelledby="identificacao">
                 <h2 id="identificacao">Identificação</h2>
                 <label class="field"><span>Nome completo</span><input [value]="data.paciente.nome" readonly /></label>
@@ -96,8 +106,8 @@
                           }
                           @if (field.type === 'checkbox') {
                             <fieldset class="checkbox-group" [id]="field.key" tabindex="-1" [attr.aria-describedby]="errors[field.key] ? field.key + '-error' : null">
-                              <legend>{{ field.label }} <span aria-hidden="true">*</span></legend>
-                              @for (option of field.options; track option) {
+                              <legend>{{ field.label }}</legend>
+                              @for (option of checkboxOptions(field); track option) {
                                 <app-ui-checkbox
                                   [checkboxId]="field.key + '-' + $index"
                                   [label]="option"
@@ -110,10 +120,10 @@
                             </fieldset>
                           } @else if (field.type === 'range') {
                             <div class="scale-field" [id]="field.key" tabindex="-1" role="radiogroup"
-                              [attr.aria-labelledby]="field.key + '-label'" aria-required="true"
+                              [attr.aria-labelledby]="field.key + '-label'"
                               [attr.aria-invalid]="!!errors[field.key]"
                               [attr.aria-describedby]="errors[field.key] ? field.key + '-error' : null">
-                              <span [id]="field.key + '-label'">{{ field.label }} <span aria-hidden="true">*</span></span>
+                              <span [id]="field.key + '-label'">{{ field.label }}</span>
                               <div class="scale-options">
                                 @for (step of scaleSteps(field); track step) {
                                   <button type="button" class="scale-option" [class.scale-option--selected]="answers[field.key] === step"
@@ -129,7 +139,7 @@
                             <app-ui-select
                               [label]="field.label"
                               [selectId]="field.key"
-                              [required]="field.required"
+                              placeholder="Não informado"
                               [options]="selectOptions(field)"
                               [ngModel]="'' + (answers[field.key] ?? '')"
                               [ngModelOptions]="{ standalone: true }"
@@ -139,29 +149,39 @@
                             />
                           } @else {
                             <label class="field" [for]="field.key">
-                              <span>{{ field.label }} <span aria-hidden="true">*</span></span>
+                              <span>{{ field.label }}</span>
                               @switch (field.type) {
                                 @case ('textarea') {
                                   <textarea [id]="field.key" [name]="field.key" [ngModel]="answers[field.key] ?? ''"
-                                    (ngModelChange)="change(field, $event)" [maxlength]="field.maxLength!" [required]="field.required"
+                                    (ngModelChange)="change(field, $event)" [maxlength]="field.maxLength!"
                                     [disabled]="saving" [attr.aria-invalid]="!!errors[field.key]"
                                     [attr.aria-describedby]="errors[field.key] ? field.key + '-error' : null"></textarea>
                                 }
                                 @case ('number') {
-                                  <input type="number" [id]="field.key" [name]="field.key" [ngModel]="answers[field.key]"
-                                    (ngModelChange)="change(field, $event)" [min]="field.min!" [max]="field.max!" [step]="field.step!"
-                                    [required]="field.required" [disabled]="saving" [attr.aria-invalid]="!!errors[field.key]"
-                                    [attr.aria-describedby]="errors[field.key] ? field.key + '-error' : null" />
+                                  @if (field.key === 'mealsPerDay') {
+                                    <input type="text" inputmode="numeric" pattern="[0-9]+" [id]="field.key"
+                                      [value]="answers[field.key] ?? ''" [disabled]="saving"
+                                      (beforeinput)="filtrarEntradaRefeicoes(field, $event)" (paste)="filtrarEntradaRefeicoes(field, $event)"
+                                      (keydown.backspace)="limparErroRefeicoesSeVazio(field, $event)"
+                                      (keydown.delete)="limparErroRefeicoesSeVazio(field, $event)"
+                                      (input)="atualizarRefeicoes(field, $event)" [attr.aria-invalid]="!!errors[field.key]"
+                                      [attr.aria-describedby]="errors[field.key] ? field.key + '-error' : null" />
+                                  } @else {
+                                    <input type="number" [id]="field.key" [name]="field.key" [ngModel]="answers[field.key]"
+                                      (ngModelChange)="change(field, $event)" [min]="field.min!" [max]="field.max!" [step]="field.step!"
+                                      [disabled]="saving" [attr.aria-invalid]="!!errors[field.key]"
+                                      [attr.aria-describedby]="errors[field.key] ? field.key + '-error' : null" />
+                                  }
                                 }
                                 @case ('tel') {
                                   <input type="tel" [id]="field.key" [value]="answers[field.key] ?? ''" (input)="phoneInput(field, $event)"
                                     [attr.maxlength]="field.maxLength" [pattern]="field.pattern!" placeholder="(00) 00000-0000"
-                                    [required]="field.required" [disabled]="saving" autocomplete="tel" [attr.aria-invalid]="!!errors[field.key]"
+                                    [disabled]="saving" autocomplete="tel" [attr.aria-invalid]="!!errors[field.key]"
                                     [attr.aria-describedby]="errors[field.key] ? field.key + '-error' : null" />
                                 }
                                 @default {
                                   <input type="text" [id]="field.key" [name]="field.key" [ngModel]="answers[field.key] ?? ''"
-                                    (ngModelChange)="change(field, $event)" [maxlength]="field.maxLength!" [required]="field.required"
+                                    (ngModelChange)="change(field, $event)" [maxlength]="field.maxLength!"
                                     [disabled]="saving" [attr.aria-invalid]="!!errors[field.key]"
                                     [attr.aria-describedby]="errors[field.key] ? field.key + '-error' : null" />
                                 }
@@ -175,11 +195,21 @@
                   </div>
                 </section>
               }
+              <section class="form-section anamnese-observacoes" aria-labelledby="observacoes-edicao">
+                <h2 id="observacoes-edicao">Observações do nutricionista</h2>
+                <p class="observacoes-identificacao">Registro do profissional</p>
+                <textarea id="observacoesNutricionista" name="observacoesNutricionista" aria-labelledby="observacoes-edicao"
+                  [ngModel]="observacoes" (ngModelChange)="alterarObservacoes($event)" [maxlength]="limiteObservacoes"
+                  [disabled]="saving" [attr.aria-invalid]="!!errors['observacoesNutricionista']"
+                  [attr.aria-describedby]="errors['observacoesNutricionista'] ? 'observacoes-erro' : null"></textarea>
+                @if (errors['observacoesNutricionista']) {
+                  <p class="field-error" id="observacoes-erro">{{ errors['observacoesNutricionista'] }}</p>
+                }
+              </section>
               <div class="form-actions">
                 <app-ui-button label="Cancelar" variant="secondary" [fullWidth]="false" (click)="cancel()" [disabled]="saving" />
-                <app-ui-button label="Salvar rascunho" variant="secondary" [fullWidth]="false" (click)="save(true, formElement)" [disabled]="saving || conflict" />
                 <app-ui-button
-                  [label]="saving ? 'Salvando...' : 'Finalizar anamnese'"
+                  label="Salvar anamnese"
                   type="submit"
                   [fullWidth]="false"
                   [loading]="saving"
@@ -193,8 +223,11 @@
     </div>
 </section>
 @if (confirmacao; as modal) {
-  <app-paciente-dialog [title]="modal.titulo" [description]="modal.descricao" (fechar)="responderConfirmacao(false)">
-    <app-ui-button dialogActions label="Cancelar" variant="outline" (click)="responderConfirmacao(false)" />
-    <app-ui-button dialogActions [label]="modal.confirmar" variant="danger" (click)="responderConfirmacao(true)" />
-  </app-paciente-dialog>
+  <app-dialogo-confirmacao
+    [titulo]="modal.titulo"
+    [descricao]="modal.descricao"
+    [confirmar]="modal.confirmar"
+    icone="note-pencil"
+    [destrutivo]="true"
+    (fechar)="responderConfirmacao(false)" (confirmado)="responderConfirmacao(true)" />
 }
