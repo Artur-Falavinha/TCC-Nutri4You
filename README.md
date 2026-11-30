@@ -134,6 +134,14 @@ Para visualizar e gerenciar as tabelas e dados do PostgreSQL conteinerizado (atr
 
 *(Nota: Certifique-se de deixar o campo Group em branco ao configurar a conexão na sua ferramenta para evitar conflitos de cache).*
 
-## Próximos passos
+## Licenciamento
 
-Desenvolvimento contínuo das features de backend, frontend e mobile do TCC.
+O código-fonte do Nutri4You está licenciado sob a GNU General
+Public License versão 3 (GPLv3), conforme o arquivo LICENSE.
+
+A parte escrita do trabalho está sob licença Creative Commons
+Atribuição–NãoComercial–CompartilhaIgual (CC-BY-NC-SA),
+conforme a Resolução 01/25-TADS.
+
+As dependências e os materiais de terceiros mantêm suas
+respectivas licenças.

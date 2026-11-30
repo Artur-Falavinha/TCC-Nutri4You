@@ -17,9 +17,20 @@ import {
 
 const mockBytesPorUri = new Map<string, () => Promise<Uint8Array>>();
 const mockSizePorUri = new Map<string, number>();
+const mockLegacyBase64PorUri = new Map<string, () => Promise<string>>();
 
 jest.mock('expo-document-picker', () => ({
   getDocumentAsync: jest.fn()
+}));
+
+jest.mock('expo-file-system/legacy', () => ({
+  readAsStringAsync: jest.fn(async (uri: string) => {
+    const reader = mockLegacyBase64PorUri.get(uri);
+    if (!reader) {
+      throw new Error(`Legacy FileNotFoundException: ${uri}`);
+    }
+    return reader();
+  })
 }));
 
 jest.mock('expo-file-system', () => {
@@ -30,9 +41,20 @@ jest.mock('expo-file-system', () => {
         throw new Error('ENOENT: invalid file uri');
       }
       this.uri = uri;
-    }
-    get size(): number | undefined {
-      return mockSizePorUri.get(this.uri);
+      // Reproduz o comportamento real do JSI SharedObject no Android (expo-modules-core JSPropertiesDecorator):
+      // propriedades nativas como 'type' e 'size' possuem configurable: false na instância.
+      Object.defineProperties(this, {
+        type: {
+          get: () => 'application/octet-stream',
+          enumerable: true,
+          configurable: false
+        },
+        size: {
+          get: () => mockSizePorUri.get(this.uri),
+          enumerable: true,
+          configurable: false
+        }
+      });
     }
     async bytes(): Promise<Uint8Array> {
       const reader = mockBytesPorUri.get(this.uri);
@@ -42,7 +64,14 @@ jest.mock('expo-file-system', () => {
       return reader();
     }
   }
-  return { File: MockExpoFile };
+  return {
+    File: MockExpoFile,
+    Paths: {
+      cache: {
+        uri: 'file:///data/user/0/host.exp.exponent/cache/ExperienceData/%40anonymous/mobile/'
+      }
+    }
+  };
 });
 
 jest.mock('../../../core/api/api-client', () => ({
@@ -64,6 +93,7 @@ describe('API de exames', () => {
     jest.clearAllMocks();
     mockBytesPorUri.clear();
     mockSizePorUri.clear();
+    mockLegacyBase64PorUri.clear();
     Platform.OS = 'android';
     globalThis.FormData = FormDataNativo;
   });
@@ -187,7 +217,62 @@ describe('API de exames', () => {
     expect(textoMultipart).toContain('%PDF');
   });
 
+  it('usa fallback de leitura base64 do expo-file-system/legacy quando ExpoFile.bytes falha no Android', async () => {
+    const uri = 'file:///data/user/0/host.exp.exponent/cache/DocumentPicker/laudo-fallback.pdf';
+    const pdfBytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37]);
+    mockLegacyBase64PorUri.set(uri, async () => Buffer.from(pdfBytes).toString('base64'));
+    (apiClient.postForm as jest.Mock).mockResolvedValueOnce({
+      id: 18,
+      nome: 'Ferritina',
+      versao: 1,
+      status: 'ENVIADO',
+      possuiArquivo: true,
+      arquivoNome: 'laudo-fallback.pdf'
+    });
+
+    const resposta = await enviarResultadoExame(18, {
+      versao: 0,
+      arquivo: {
+        nome: 'laudo-fallback.pdf',
+        tipo: 'application/pdf',
+        tamanhoBytes: pdfBytes.byteLength,
+        uri
+      }
+    });
+
+    expect(resposta.status).toBe('ENVIADO');
+    const [, formEnviado] = (apiClient.postForm as jest.Mock).mock.lastCall as [string, FormData];
+    expect(formEnviado.get('arquivo')).toBeInstanceOf(ExpoFile);
+    const { body } = await convertFormDataAsync(formEnviado);
+    const textoMultipart = new TextDecoder().decode(body);
+    expect(textoMultipart).toContain('filename="laudo-fallback.pdf"');
+    expect(textoMultipart).toContain('content-type: application/pdf');
+    expect(Buffer.from(body).includes(Buffer.from(pdfBytes))).toBe(true);
+  });
+
   it('trata cancelamento da seleção nativa retornando null e oculta erro técnico do seletor', async () => {
+    (DocumentPicker.getDocumentAsync as jest.Mock).mockResolvedValueOnce({
+      canceled: false,
+      assets: [
+        {
+          name: 'laudo-saf.pdf',
+          mimeType: 'application/pdf',
+          size: 51200,
+          uri: 'content://com.android.providers.downloads.documents/document/raw%3A%2Fstorage%2Femulated%2F0%2FDownload%2Flaudo.pdf'
+        }
+      ]
+    });
+    const selecionado = await selecionarArquivoDispositivo();
+    expect(DocumentPicker.getDocumentAsync).toHaveBeenCalledWith(
+      expect.objectContaining({ copyToCacheDirectory: false })
+    );
+    expect(selecionado).toEqual({
+      nome: 'laudo-saf.pdf',
+      tipo: 'application/pdf',
+      tamanhoBytes: 51200,
+      uri: 'content://com.android.providers.downloads.documents/document/raw%3A%2Fstorage%2Femulated%2F0%2FDownload%2Flaudo.pdf'
+    });
+
     (DocumentPicker.getDocumentAsync as jest.Mock).mockResolvedValueOnce({
       canceled: true,
       assets: null
