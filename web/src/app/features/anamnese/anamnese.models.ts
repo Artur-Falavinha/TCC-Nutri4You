@@ -28,9 +28,10 @@ export interface Patient {
 export interface Anamnese {
   paciente: Patient;
   versao: number | null;
-  status: 'NAO_INICIADA' | 'RASCUNHO' | 'FINALIZADA';
+  status: 'NAO_INICIADA' | 'FINALIZADA';
   respostas: Answers;
-  rascunho: Answers | null;
+  preenchimentoAnterior: Answers | null;
+  observacoesNutricionista: string | null;
   finalizadaEm: string | null;
   atualizadaEm: string | null;
 }

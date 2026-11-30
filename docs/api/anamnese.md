@@ -2,16 +2,13 @@
 
 ## Fluxo
 
-- Sem cadastro: a tela mostra o estado vazio e **+ Nova Anamnese**.
-- O formulário aparece apenas ao criar, editar ou continuar um rascunho.
-- **Salvar rascunho** aceita respostas incompletas, mas valida os valores informados.
-- **Finalizar anamnese** exige todos os campos visíveis e aplicáveis. Identificação é somente leitura, obtida de Paciente.
-- **Cancelar** descarta apenas as alterações locais, após confirmação quando necessário. Não modifica a API.
-- **Descartar rascunho** remove explicitamente o rascunho persistido; a última versão finalizada permanece.
-- Editar um cadastro finalizado e salvar rascunho não substitui suas respostas publicadas. Finalizar a edição atualiza o mesmo cadastro.
+- Sem respostas salvas, a tela oferece **Nova anamnese**. O formulário é aberto por uma ação explícita do nutricionista.
+- **Salvar anamnese** registra as respostas informadas e as observações do nutricionista e volta ao modo de leitura. Todas as perguntas são opcionais, inclusive os detalhes de respostas condicionais.
+- **Cancelar** e navegar com alterações locais pedem confirmação. A gravação ocorre somente ao selecionar **Salvar anamnese**.
 - Um conflito de versão retorna HTTP 409. A tela preserva os valores locais e oferece recarregar os dados.
-- O paciente selecionado fica na URL; recarregar não abre automaticamente o formulário.
-- Escalas não têm resposta implícita: o usuário deve selecionar o valor.
+- Um preenchimento legado fica disponível ao editar. Até um novo salvamento explícito, a última anamnese salva continua sendo a referência clínica.
+- A recuperação combina as respostas salvas com as respostas presentes no preenchimento legado. Como o formato antigo também omitia as respostas apagadas, a ausência de um campo no preenchimento recuperado mantém a resposta já salva.
+- A ficha do paciente distingue uma resposta ausente de um **Sim** sem detalhes. Para um GET sem fator de atividade sugerido pela anamnese, o nutricionista escolhe o fator no formulário de dieta.
 
 ## Persistência
 
@@ -19,11 +16,11 @@ A modelagem de perguntas e respostas do `database/init.sql` foi mantida:
 
 - `Pergunta_Anamnese.codigo`: identificador estável de cada campo do formulário.
 - `Resposta_Anamnese`: respostas finalizadas, com unicidade em `(id_paciente, id_pergunta)`. Cada `texto_resposta` de pergunta codificada contém um valor JSON: texto, número ou lista.
-- `Anamnese`: uma linha por paciente (chave primária `id_paciente`), versão, rascunho JSON em TEXT, horários UTC e nutricionista responsável pela última alteração.
+- `Anamnese`: uma linha por paciente (chave primária `id_paciente`), versão, preenchimento legado JSON em TEXT, observações do nutricionista em coluna própria, horários UTC e nutricionista responsável pela última alteração. `id_nutricionista` é auditoria da última edição, não propriedade exclusiva do prontuário.
 - Perguntas/respostas legadas sem código não são removidas nem reinterpretadas automaticamente.
-- Não são criadas anamneses por consulta nem versões históricas de respostas.
+- Não são criadas anamneses por consulta nem versões históricas de respostas. A anamnese acompanha o paciente ao longo do atendimento; `Pergunta_Anamnese` e `Resposta_Anamnese` armazenam o catálogo e a versão finalizada, portanto não duplicam o papel de `Anamnese`.
 
-Gravações são transacionais. O bloqueio pessimista da linha de Paciente serializa inclusive a primeira criação, e a versão otimista impede que uma edição antiga sobrescreva outra. As respostas condicionais que deixaram de se aplicar são removidas ao finalizar. Dados desativados também são removidos do rascunho recebido.
+Gravações são transacionais. O bloqueio pessimista da linha de Paciente serializa inclusive a primeira criação, e a versão otimista impede que uma edição antiga sobrescreva outra. Ao salvar, campos omitidos mantêm a resposta existente, enquanto campos enviados com null, texto em branco ou lista vazia limpam a resposta. O mesmo salvamento remove respostas condicionais que deixaram de se aplicar e consolida o preenchimento legado.
 
 O catálogo em `backend/src/main/resources/anamnese-fields.json` define os 55 campos, suas opções, tipos, limites e dependências. A API serve o mesmo catálogo usado pela tela. Alterações em códigos ou novas perguntas exigem uma nova migração correspondente.
 
@@ -34,36 +31,28 @@ Todos os endpoints abaixo exigem JWT de nutricionista. O acesso ao paciente segu
 | Método | Caminho relativo a /api/v1 | Operação |
 | --- | --- | --- |
 | GET | /gestao-pacientes/anamnese/campos | Catálogo do formulário |
-| GET | /gestao-pacientes/{id}/anamnese | Identificação, respostas publicadas, rascunho e versão |
-| PUT | /gestao-pacientes/{id}/anamnese/rascunho | Salvar rascunho |
-| PUT | /gestao-pacientes/{id}/anamnese | Finalizar ou atualizar |
-| DELETE | /gestao-pacientes/{id}/anamnese/rascunho?versao=0 | Descartar rascunho |
+| GET | /gestao-pacientes/{id}/anamnese | Identificação, respostas salvas, preenchimento legado, observações profissionais e versão |
+| PUT | /gestao-pacientes/{id}/anamnese | Salvar ou atualizar a anamnese |
 
-Exemplo de rascunho inicial:
+Exemplo de uma atualização parcial:
 
 ```json
 {
-  "versao": null,
+  "versao": 2,
   "respostas": {
-    "profession": "Professor",
-    "height": 1.78,
     "allergy": "Sim",
-    "allergyDetails": "Amendoim"
-  }
+    "allergyDetails": null,
+    "mealsPerDay": 4
+  },
+  "observacoesNutricionista": "Primeira linha\nSegunda linha"
 }
 ```
 
-Após cada gravação, enviar a versão retornada pela API. Uma resposta incompleta na finalização, opção inválida, tipo incorreto ou valor fora dos limites retorna 422 com `fields`, um mapa de código do campo para mensagem. Sem autenticação: 401. Sem permissão: 403. Paciente inexistente: 404. Versão desatualizada: 409.
+Envie a versão retornada pela API a cada gravação, ou null na primeira criação. A API informa valores inválidos com HTTP 422 e um mapa `fields` com as mensagens por campo. Sem autenticação, retorna 401. Sem permissão, retorna 403. Paciente inexistente retorna 404. Versão desatualizada retorna 409.
 
-Exemplos de regras:
-
-- Altura: 0,30 a 2,70 m, precisão de 0,01; peso: 1 a 500 kg, precisão de 0,1.
-- Refeições: inteiro de 1 a 20; escalas: inteiro de 1 a 10.
-- Número/WhatsApp: DDD e telefone de 10 ou 11 dígitos formatados.
-- `Sim` em alergias exige descrição; `Outro` em exames exige nome, mas apenas se há exames recentes.
-- Atividade física exige tipo, frequência e intensidade somente para `Sim`.
-- `Nenhum diagnóstico` é incompatível com outros diagnósticos.
-- Textos são limitados a 80, 120, 160 ou 500 caracteres conforme o campo.
+- Refeições aceitam números inteiros de 1 a 20. Altura e peso aceitam os decimais do catálogo.
+- As opções dos checkboxes são validadas pelo catálogo. Grafias equivalentes por normalização Unicode e espaços nas bordas são convertidas ao valor do catálogo. A opção exclusiva continua incompatível com outras.
+- As observações são opcionais, aceitam até 5.000 caracteres e preservam quebras de linha. Omitir `observacoesNutricionista` mantém seu valor. Enviar null ou texto em branco limpa o campo. As observações ficam disponíveis por esta API clínica restrita a nutricionistas autorizados.
 
 ## Migrações
 
@@ -74,6 +63,7 @@ O backend aplica migrações Flyway na inicialização, conforme o [suporte ofic
 - V2: estrutura da anamnese e catálogo de perguntas.
 - V3: converte horários UTC sem fuso para `TIMESTAMPTZ`; preserva colunas que já têm fuso, inclusive as criadas por `database/init.sql`.
 - V4: permite tokens de paciente ou nutricionista, com chaves estrangeiras e exatamente um titular. Atualiza também bancos que já executaram V1/V1.1.
+- V42: adiciona a coluna opcional de observações do nutricionista na anamnese.
 
 Em bancos existentes sem histórico Flyway, a configuração faz baseline em V1 e aplica as migrações seguintes. Não usar `docker compose down -v`: não é necessário recriar o volume.
 
@@ -111,7 +101,7 @@ npm run lint
 npm test -- --watch=false --browsers=ChromeHeadless
 ```
 
-Os testes cobrem permissões, finalização, campos condicionais, valores inválidos, unicidade, conflitos, descarte de rascunho, cancelamento local e preservação dos dados após erro de rede. Os testes Java usam H2; também foi verificado o fluxo integrado no PostgreSQL local.
+Os testes cobrem permissões, salvamento parcial, opções e tipos inválidos, respostas condicionais, conflitos, recuperação de preenchimento legado, observações profissionais e cancelamento local. Os testes Java usam H2.
 
 Para testar o SQL das migrations em um PostgreSQL 16 descartável no Docker:
 

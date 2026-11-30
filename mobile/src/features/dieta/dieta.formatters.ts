@@ -1,3 +1,4 @@
+import { formatarDataCivil } from '../../core/utils/date-mask.util';
 import { Nutrients } from './dieta.models';
 
 export function formatNutrient(value: number): string {
@@ -13,31 +14,7 @@ export function formatGrams(value: number): string {
 }
 
 export function formatDate(value: string | null): string {
-  if (!value) {
-    return '—';
-  }
-
-  const date = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
-  if (!date) {
-    return '—';
-  }
-
-  const [, year, month, day] = date;
-  const validDate = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
-  if (
-    validDate.getUTCFullYear() !== Number(year) ||
-    validDate.getUTCMonth() + 1 !== Number(month) ||
-    validDate.getUTCDate() !== Number(day)
-  ) {
-    return '—';
-  }
-
-  return `${day}/${month}/${year}`;
-}
-
-export function formatFoodSource(source: string, version: string): string {
-  const details = [source.trim(), version.trim()].filter(Boolean).join(' · ');
-  return details ? `Fonte: ${details}` : 'Fonte não informada';
+  return formatarDataCivil(value) || '—';
 }
 
 export function formatTime(value: string): string {
@@ -48,12 +25,14 @@ export function formatTime(value: string): string {
   return `${time[1]}:${time[2]}`;
 }
 
-export function nutrientEntries(nutrients: Nutrients): { label: string; value: string }[] {
+export function nutrientEntries(
+  nutrients: Partial<Record<keyof Nutrients, number | null>>
+): { label: string; value: string }[] {
   return [
-    { label: 'Energia', value: `${formatNutrient(nutrients.kcal)} kcal` },
-    { label: 'Proteínas', value: `${formatNutrient(nutrients.proteinas)} g` },
-    { label: 'Carboidratos', value: `${formatNutrient(nutrients.carboidratos)} g` },
-    { label: 'Gorduras', value: `${formatNutrient(nutrients.gorduras)} g` },
+    { label: 'Energia', value: nutrients.kcal == null ? '—' : `${formatNutrient(nutrients.kcal)} kcal` },
+    { label: 'Proteínas', value: formatNutrientAmount(nutrients.proteinas) },
+    { label: 'Carboidratos', value: formatNutrientAmount(nutrients.carboidratos) },
+    { label: 'Gorduras', value: formatNutrientAmount(nutrients.gorduras) },
     { label: 'Fibras', value: formatNutrientAmount(nutrients.fibras) }
   ];
 }

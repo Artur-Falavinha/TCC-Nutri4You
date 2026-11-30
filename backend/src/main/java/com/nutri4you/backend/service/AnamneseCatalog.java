@@ -6,6 +6,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.text.Normalizer;
 import java.util.*;
 
 @Component
@@ -33,9 +34,7 @@ public class AnamneseCatalog {
             : field.when().values().contains(answer);
     }
 
-    public Map<String, Object> validate(Map<String, Object> input, boolean finalize) {
-        if (input == null || input.size() > fields.size())
-            throw new IllegalArgumentException("Informe as respostas da anamnese.");
+    public Map<String, Object> validate(Map<String, Object> input) {
         Map<String, String> errors = new LinkedHashMap<>();
         Set<String> known = new HashSet<>();
         fields.forEach(f -> known.add(f.key()));
@@ -46,8 +45,9 @@ public class AnamneseCatalog {
             if (!visible(field, clean)) continue;
             Object value = input.get(field.key());
             if (value instanceof String s) value = s.trim();
-            if (value == null || "".equals(value) || value instanceof List<?> list && list.isEmpty()) {
-                if (finalize && field.required()) errors.put(field.key(), "Campo obrigatório.");
+            if (value == null || "".equals(value)) continue;
+            if ("checkbox".equals(field.type())) {
+                validarCheckbox(field, value, clean, errors);
                 continue;
             }
             String error = validateValue(field, value);
@@ -56,6 +56,36 @@ public class AnamneseCatalog {
         }
         if (!errors.isEmpty()) throw new AnamneseValidationException(errors);
         return clean;
+    }
+
+    private void validarCheckbox(Field field, Object value, Map<String, Object> clean, Map<String, String> errors) {
+        if (!(value instanceof List<?> list)) {
+            errors.put(field.key(), "Informe uma lista de opções.");
+            return;
+        }
+        Set<String> selecionadas = new LinkedHashSet<>();
+        for (Object opcao : list) {
+            String canonica = opcao instanceof String texto ? opcaoCanonica(field, texto) : null;
+            if (canonica == null) {
+                errors.put(field.key(), "Há uma opção que não pertence a esta pergunta.");
+                return;
+            }
+            selecionadas.add(canonica);
+        }
+        if (field.exclusive() != null && selecionadas.contains(field.exclusive()) && selecionadas.size() > 1) {
+            errors.put(field.key(), "A opção '" + field.exclusive() + "' não pode ser combinada com outras.");
+            return;
+        }
+        if (!selecionadas.isEmpty()) clean.put(field.key(), List.copyOf(selecionadas));
+    }
+
+    private String opcaoCanonica(Field field, String valor) {
+        String normalizado = normalizarOpcao(valor);
+        return field.options().stream().filter(opcao -> normalizarOpcao(opcao).equals(normalizado)).findFirst().orElse(null);
+    }
+
+    private String normalizarOpcao(String opcao) {
+        return Normalizer.normalize(opcao.strip(), Normalizer.Form.NFC);
     }
 
     private String validateValue(Field field, Object value) {
@@ -69,15 +99,6 @@ public class AnamneseCatalog {
                     yield "Informe um valor entre " + field.min() + " e " + field.max() + ".";
                 if (n.subtract(field.min()).remainder(field.step()).compareTo(BigDecimal.ZERO) != 0)
                     yield "Precisão inválida para este campo.";
-                yield null;
-            }
-            case "checkbox" -> {
-                if (!(value instanceof List<?> list) || list.size() > field.options().size()
-                    || !list.stream().allMatch(v -> v instanceof String && field.options().contains(v))
-                    || new HashSet<>(list).size() != list.size())
-                    yield "Selecione opções válidas.";
-                if (field.exclusive() != null && list.contains(field.exclusive()) && list.size() > 1)
-                    yield "A opção '" + field.exclusive() + "' não pode ser combinada com outras.";
                 yield null;
             }
             case "select" -> field.options().contains(value) ? null : "Selecione uma opção válida.";

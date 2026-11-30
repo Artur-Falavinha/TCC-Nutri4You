@@ -2,6 +2,7 @@ package com.nutri4you.backend.service;
 
 import com.nutri4you.backend.dto.*;
 import com.nutri4you.backend.exception.AnamneseConflictException;
+import com.nutri4you.backend.exception.AnamneseValidationException;
 import com.nutri4you.backend.model.*;
 import com.nutri4you.backend.repository.*;
 import jakarta.persistence.EntityManager;
@@ -9,6 +10,7 @@ import jakarta.persistence.LockModeType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import java.time.LocalDateTime;
 import java.time.Instant;
@@ -19,6 +21,7 @@ import java.util.stream.Collectors;
 
 @Service
 public class AnamneseService {
+    private static final int LIMITE_OBSERVACOES = 5000;
     private static final Set<String> CAMPOS_ATENDIMENTO = Set.of(
         "height", "weight",
         "foodPreferences", "typicalDay", "diet", "dietOther", "supplement", "supplementDetails",
@@ -51,45 +54,44 @@ public class AnamneseService {
     }
 
     @Transactional
-    public AnamneseResponse save(Nutricionista nutritionist, Integer patientId,
-                                AnamneseRequest request, boolean finalize) {
+    public AnamneseResponse save(Nutricionista nutritionist, Integer patientId, AnamneseRequest request) {
         var patient = patients.buscarPorId(nutritionist, patientId);
         if (request == null) throw new IllegalArgumentException("Informe os dados da anamnese.");
-        var clean = catalog.validate(request.respostas(), finalize);
-        // Lock the patient too: concurrent first saves must not create duplicate records.
+        // Serializa também a criação da primeira anamnese do paciente.
         entityManager.find(Paciente.class, patientId, LockModeType.PESSIMISTIC_WRITE);
         var record = records.findById(patientId).orElse(null);
         checkVersion(record, request.versao());
+
+        Set<String> campos = camposAtuais();
+        var preenchimento = respostasPublicadas(patientId, campos);
+        var recuperado = preenchimentoAnterior(record, campos);
+        if (recuperado != null) preenchimento.putAll(recuperado);
+        if (request.respostas() != null) preenchimento.putAll(request.respostas());
+        var clean = catalog.validate(preenchimento);
+        var observacoes = request.observacoesNutricionista() == null
+            ? record == null ? null : record.observacoesNutricionista
+            : validarObservacoes(request.observacoesNutricionista());
         if (record == null) {
             record = new Anamnese();
             record.pacienteId = patientId;
         }
         record.nutricionistaId = nutritionist.getId();
         record.atualizadaEm = Instant.now();
-        if (finalize) {
-            persistAnswers(patientId, clean, record.atualizadaEm);
-            record.finalizadaEm = record.atualizadaEm;
-            record.rascunho = null;
-        } else {
-            record.rascunho = mapper.writeValueAsString(clean);
-        }
-        record = records.saveAndFlush(record);
-        return response(patient, record);
+        record.finalizadaEm = record.atualizadaEm;
+        record.observacoesNutricionista = observacoes;
+        persistAnswers(patientId, clean, record.atualizadaEm);
+        record.rascunho = null;
+        return response(patient, records.saveAndFlush(record));
     }
 
-    @Transactional
-    public AnamneseResponse discard(Nutricionista nutritionist, Integer patientId, Long version) {
-        var patient = patients.buscarPorId(nutritionist, patientId);
-        entityManager.find(Paciente.class, patientId, LockModeType.PESSIMISTIC_WRITE);
-        var record = records.findById(patientId).orElse(null);
-        checkVersion(record, version);
-        if (record != null) {
-            record.rascunho = null;
-            record.atualizadaEm = Instant.now();
-            record.nutricionistaId = nutritionist.getId();
-            records.flush();
-        }
-        return response(patient, record);
+    private String validarObservacoes(JsonNode valor) {
+        if (valor.isNull()) return null;
+        if (!valor.isTextual()) throw new AnamneseValidationException(Map.of(
+            "observacoesNutricionista", "Informe um texto válido."));
+        String texto = valor.asText();
+        if (texto.length() > LIMITE_OBSERVACOES) throw new AnamneseValidationException(Map.of(
+            "observacoesNutricionista", "Use até " + LIMITE_OBSERVACOES + " caracteres."));
+        return texto.isBlank() ? null : texto;
     }
 
     private void checkVersion(Anamnese record, Long version) {
@@ -112,12 +114,14 @@ public class AnamneseService {
             var question = questionMap.get(field.key());
             if (question == null || !Boolean.TRUE.equals(question.ativo))
                 throw new IllegalStateException("Catálogo de anamnese não foi migrado: " + field.key());
+            var texto = mapper.writeValueAsString(clean.get(field.key()));
+            if (answer != null && Objects.equals(answer.texto, texto)) continue;
             if (answer == null) {
                 answer = new RespostaAnamnese();
                 answer.pacienteId = patientId;
                 answer.pergunta = question;
             }
-            answer.texto = mapper.writeValueAsString(clean.get(field.key()));
+            answer.texto = texto;
             answer.atualizadaEm = LocalDateTime.ofInstant(now, ZoneOffset.UTC);
             answers.save(answer);
         }
@@ -145,16 +149,20 @@ public class AnamneseService {
         return published;
     }
 
+    private Map<String, Object> preenchimentoAnterior(Anamnese record, Set<String> campos) {
+        if (record == null || record.rascunho == null) return null;
+        Map<String, Object> preenchimento = mapper.readValue(record.rascunho, new TypeReference<>() {});
+        preenchimento.keySet().retainAll(campos);
+        return preenchimento;
+    }
+
     private AnamneseResponse response(PacienteResponseDTO patient, Anamnese record) {
-        Set<String> currentFields = camposAtuais();
-        Map<String, Object> published = respostasPublicadas(patient.id(), currentFields);
-        Map<String, Object> draft = record == null || record.rascunho == null ? null :
-            mapper.readValue(record.rascunho, new TypeReference<Map<String, Object>>() {});
-        if (draft != null) draft.keySet().removeIf(key -> !currentFields.contains(key));
-        String status = draft != null ? "RASCUNHO" :
-            record != null && record.finalizadaEm != null ? "FINALIZADA" : "NAO_INICIADA";
+        Set<String> campos = camposAtuais();
+        Map<String, Object> respostas = respostasPublicadas(patient.id(), campos);
+        String status = record != null && record.finalizadaEm != null ? "FINALIZADA" : "NAO_INICIADA";
         return new AnamneseResponse(patient, record == null ? null : record.versao, status,
-            published, draft, record == null ? null : record.finalizadaEm,
+            respostas, preenchimentoAnterior(record, campos),
+            record == null ? null : record.observacoesNutricionista, record == null ? null : record.finalizadaEm,
             record == null ? null : record.atualizadaEm);
     }
 }

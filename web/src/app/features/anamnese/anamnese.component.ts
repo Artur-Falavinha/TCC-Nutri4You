@@ -4,24 +4,32 @@ import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { firstValueFrom, forkJoin } from 'rxjs';
+import { ToastService } from '../../core/services/toast.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ApiErrorResponse } from '../../core/models/api-response.model';
+import { EstadoVazioComponent } from '../../shared/components/estado-vazio/estado-vazio.component';
 import { UiButtonComponent } from '../../shared/components/ui-button/ui-button.component';
 import { UiCheckboxComponent } from '../../shared/components/ui-checkbox/ui-checkbox.component';
 import { UiSelectComponent, UiSelectOption } from '../../shared/components/ui-select/ui-select.component';
 import { PatientTabsComponent } from '../../shared/components/patient-tabs/patient-tabs.component';
+import { TituloPacienteComponent } from '../../shared/components/avatar-paciente/titulo-paciente.component';
 import { AnamneseService } from './anamnese.service';
 import { Anamnese, AnamneseField, Answers, Answer, Patient } from './anamnese.models';
-import { PacienteDialogComponent } from '../pacientes/components/paciente-dialog/paciente-dialog.component';
+import { rotuloOpcaoAnamnese } from './anamnese-rotulos';
+import { DialogoConfirmacaoComponent } from '../../shared/components/dialogo-confirmacao/dialogo-confirmacao.component';
+
+const ERRO_ENTRADA_REFEICOES = 'Digite apenas números inteiros. Corrija ou limpe o campo.';
 
 @Component({
   selector: 'app-anamnese',
   standalone: true,
-  imports: [FormsModule, DatePipe, UiButtonComponent, UiCheckboxComponent, UiSelectComponent, PatientTabsComponent, PacienteDialogComponent],
+  imports: [FormsModule, DatePipe, EstadoVazioComponent, UiButtonComponent, UiCheckboxComponent, UiSelectComponent,
+    PatientTabsComponent, TituloPacienteComponent, DialogoConfirmacaoComponent],
   templateUrl: './anamnese.component.html',
   styleUrl: './anamnese.component.css'
 })
 export class AnamneseComponent implements OnInit {
+  private readonly toast = inject(ToastService);
   readonly auth = inject(AuthService);
   private readonly api = inject(AnamneseService);
   private readonly route = inject(ActivatedRoute);
@@ -39,9 +47,12 @@ export class AnamneseComponent implements OnInit {
   saving = false;
   editing = false;
   error = '';
-  message = '';
   conflict = false;
-  private original = '{}';
+  private original: Answers = {};
+  private entradaRefeicoesRejeitada = false;
+  observacoes = '';
+  private observacoesOriginais = '';
+  readonly limiteObservacoes = 5000;
   confirmacao: { titulo: string; descricao: string; confirmar: string } | null = null;
   private resolverConfirmacao: ((valor: boolean) => void) | null = null;
 
@@ -87,7 +98,6 @@ export class AnamneseComponent implements OnInit {
   async loadPatient(id: number): Promise<void> {
     this.loading = true;
     this.error = '';
-    this.message = '';
     this.data = null;
     this.editing = false;
     this.patientId = id;
@@ -98,25 +108,55 @@ export class AnamneseComponent implements OnInit {
 
   startEditing(): void {
     if (!this.data) return;
-    this.answers = structuredClone(this.data.rascunho ?? this.data.respostas);
-    this.original = JSON.stringify(this.answers);
+    this.answers = structuredClone({ ...this.data.respostas, ...this.data.preenchimentoAnterior });
+    for (const field of this.fields) {
+      const valor = this.answers[field.key];
+      if (field.type === 'checkbox' && Array.isArray(valor)) {
+        const options = field.options ?? [];
+        this.answers[field.key] = [...new Set(valor.map(item =>
+          options.find(option => option.trim().normalize() === item.trim().normalize()) ?? item))];
+      }
+    }
+    this.original = structuredClone(this.answers);
+    this.observacoes = this.data.observacoesNutricionista ?? '';
+    this.observacoesOriginais = this.observacoes;
     this.errors = {};
     this.error = '';
-    this.message = '';
+    this.entradaRefeicoesRejeitada = false;
     this.editing = true;
   }
 
   async cancel(): Promise<void> {
     if (!await this.canLeave()) return;
     this.answers = {};
+    this.observacoes = '';
     this.editing = false;
     this.errors = {};
     this.error = '';
-    this.message = '';
     this.conflict = false;
   }
 
-  get dirty(): boolean { return this.editing && JSON.stringify(this.answers) !== this.original; }
+  get dirty(): boolean {
+    return this.editing && (this.observacoes !== this.observacoesOriginais
+      || Object.keys(this.alteracoesRespostas()).length > 0);
+  }
+
+  private alteracoesRespostas(): Answers {
+    const alteracoes: Answers = {};
+    const campos = new Set([...Object.keys(this.original), ...Object.keys(this.answers)]);
+    for (const campo of campos) {
+      const valor = this.respostaOuNulo(this.answers[campo]);
+      if (JSON.stringify(valor) !== JSON.stringify(this.respostaOuNulo(this.original[campo]))) {
+        alteracoes[campo] = valor;
+      }
+    }
+    return alteracoes;
+  }
+
+  private respostaOuNulo(valor: Answer | undefined): Answer {
+    if (typeof valor === 'string' && !valor.trim() || Array.isArray(valor) && !valor.length) return null;
+    return valor ?? null;
+  }
   canLeave(): boolean | Promise<boolean> {
     if (this.saving) return false;
     if (!this.dirty) return true;
@@ -144,7 +184,8 @@ export class AnamneseComponent implements OnInit {
   fieldsFor(section: string): AnamneseField[] { return this.fields.filter(f => f.section === section); }
 
   selectOptions(field: AnamneseField): UiSelectOption[] {
-    return (field.options ?? []).map(option => ({ label: option, value: option }));
+    return [{ label: 'Não informado', value: '' },
+      ...(field.options ?? []).map(valor => ({ label: rotuloOpcaoAnamnese(field.key, valor), value: valor }))];
   }
 
   get patientOptions(): UiSelectOption[] {
@@ -177,23 +218,54 @@ export class AnamneseComponent implements OnInit {
     return Array.isArray(value) && value.includes(option);
   }
 
-  toggle(field: AnamneseField, option: string, event: Event): void {
-    const checked = (event.target as HTMLInputElement).checked;
-    const value = this.answers[field.key];
-    let options = Array.isArray(value) ? [...value] : [];
-    if (!checked) options = options.filter(v => v !== option);
-    else if (option === field.exclusive) options = [option];
-    else options = [...options.filter(v => v !== field.exclusive), option];
-    this.change(field, options);
+  checkboxOptions(field: AnamneseField): string[] {
+    const respostas = this.answers[field.key];
+    return [...new Set([...(field.options ?? []), ...(Array.isArray(respostas) ? respostas : [])])];
   }
 
   toggleValue(field: AnamneseField, option: string, checked: boolean): void {
     const value = this.answers[field.key];
-    let options = Array.isArray(value) ? [...value] : [];
+    let options = Array.isArray(value) ? [...new Set(value)] : [];
     if (!checked) options = options.filter(item => item !== option);
     else if (option === field.exclusive) options = [option];
-    else options = [...options.filter(item => item !== field.exclusive), option];
+    else options = [...options.filter(item => item !== field.exclusive && item !== option), option];
     this.change(field, options);
+  }
+
+  filtrarEntradaRefeicoes(campo: AnamneseField, evento: Event): void {
+    const input = evento.target as HTMLInputElement;
+    const texto = evento instanceof ClipboardEvent ? evento.clipboardData?.getData('text')
+      : evento instanceof InputEvent ? evento.data : null;
+    const substituiValor = input.selectionStart === 0 && input.selectionEnd === input.value.length;
+    if (texto && (/[^0-9]/.test(texto) || (this.entradaRefeicoesRejeitada && !substituiValor))) {
+      evento.preventDefault();
+      this.entradaRefeicoesRejeitada = true;
+      this.errors[campo.key] = ERRO_ENTRADA_REFEICOES;
+    }
+  }
+
+  limparErroRefeicoesSeVazio(campo: AnamneseField, evento: Event): void {
+    if (!this.entradaRefeicoesRejeitada || (evento.target as HTMLInputElement).value !== '') return;
+    this.entradaRefeicoesRejeitada = false;
+    this.change(campo, null);
+  }
+
+  atualizarRefeicoes(campo: AnamneseField, evento: Event): void {
+    const input = evento.target as HTMLInputElement;
+    const texto = input.value;
+    if (/[^0-9]/.test(texto)) {
+      input.value = String(this.answers[campo.key] ?? '');
+      this.entradaRefeicoesRejeitada = true;
+      this.errors[campo.key] = ERRO_ENTRADA_REFEICOES;
+      return;
+    }
+    this.entradaRefeicoesRejeitada = false;
+    this.change(campo, texto === '' ? null : Number(texto));
+  }
+
+  alterarObservacoes(valor: string): void {
+    this.observacoes = valor;
+    delete this.errors['observacoesNutricionista'];
   }
 
   phoneInput(field: AnamneseField, event: Event): void {
@@ -217,49 +289,48 @@ export class AnamneseComponent implements OnInit {
   }
 
   selectScale(field: AnamneseField, value: number): void {
-    this.change(field, value);
+    this.change(field, this.answers[field.key] === value ? null : value);
   }
 
-  display(value: Answer | undefined): string {
-    if (Array.isArray(value)) return value.join(', ');
-    if (typeof value === 'number') return new Intl.NumberFormat('pt-BR').format(value);
-    return value === null || value === undefined || value === '' ? 'Não informado' : String(value);
+  display(campo: string, valor: Answer | undefined): string {
+    if (Array.isArray(valor)) return valor.length ? valor.join(', ') : 'Não informado';
+    if (typeof valor === 'number') return new Intl.NumberFormat('pt-BR').format(valor);
+    return valor ? rotuloOpcaoAnamnese(campo, valor) : 'Não informado';
   }
 
-  async save(draft: boolean, form: HTMLFormElement): Promise<void> {
+  async save(form: HTMLFormElement): Promise<void> {
     if (!this.data || this.saving || this.conflict) return;
     this.errors = {};
     this.error = '';
-    this.message = '';
-    if (!draft) {
-      for (const field of this.fields) {
-        const value = this.answers[field.key];
-        if (this.visible(field) && field.required &&
-            (value === null || value === undefined || typeof value === 'string' && !value.trim() ||
-              Array.isArray(value) && !value.length)) this.errors[field.key] = 'Campo obrigatório.';
-      }
-      if (Object.keys(this.errors).length) { this.focusError(); return; }
-      if (!form.reportValidity()) return;
+    const campo = this.fields.find(field => field.key === 'mealsPerDay');
+    const refeicoes = this.respostaOuNulo(this.answers['mealsPerDay']);
+    if (campo && this.entradaRefeicoesRejeitada) {
+      this.errors[campo.key] = ERRO_ENTRADA_REFEICOES;
+    } else if (campo && refeicoes !== null
+      && (typeof refeicoes !== 'number' || !Number.isInteger(refeicoes)
+        || (campo.min !== null && refeicoes < campo.min) || (campo.max !== null && refeicoes > campo.max))) {
+      this.errors[campo.key] = `Informe um número inteiro entre ${campo.min} e ${campo.max}.`;
     }
+    if (this.observacoes.length > this.limiteObservacoes) {
+      this.errors['observacoesNutricionista'] = `Use até ${this.limiteObservacoes} caracteres.`;
+    }
+    if (Object.keys(this.errors).length) {
+      this.focusError();
+      return;
+    }
+    if (!form.reportValidity()) return;
     this.saving = true;
     try {
-      this.data = await firstValueFrom(this.api.save(this.data.paciente.id, this.data.versao, this.answers, draft));
-      this.original = JSON.stringify(this.answers);
+      const observacoes = this.observacoes === this.observacoesOriginais
+        ? undefined : this.observacoes.trim() ? this.observacoes : null;
+      this.data = await firstValueFrom(this.api.save(
+        this.data.paciente.id, this.data.versao, this.alteracoesRespostas(), observacoes));
       this.editing = false;
-      this.message = draft ? 'Rascunho salvo.' : 'Anamnese finalizada e salva.';
-    } catch (error) { this.handleError(error); this.focusError(); }
-    finally { this.saving = false; }
-  }
-
-  async discardDraft(): Promise<void> {
-    if (!this.data || this.data.versao === null || this.saving ||
-        !await this.confirmar('Descartar rascunho?', 'A última anamnese finalizada será mantida.', 'Descartar rascunho')) return;
-    this.saving = true;
-    this.error = '';
-    try {
-      this.data = await firstValueFrom(this.api.discard(this.data.paciente.id, this.data.versao));
-      this.message = 'Rascunho descartado.';
-    } catch (error) { this.handleError(error); }
+      this.toast.sucesso('Anamnese salva.');
+    } catch (error) {
+      this.handleError(error, true);
+      if (this.error) this.focusError();
+    }
     finally { this.saving = false; }
   }
 
@@ -272,9 +343,9 @@ export class AnamneseComponent implements OnInit {
     setTimeout(() => document.getElementById(key)?.focus());
   }
 
-  private handleError(error: unknown): void {
+  private handleError(error: unknown, temporario = false): void {
     const apiError = error as ApiErrorResponse;
-    this.error = apiError.status === 0
+    const mensagem = apiError.status === 0
       ? 'Não foi possível conectar à API. Tente novamente.'
       : apiError.message || 'Não foi possível concluir a operação.';
     this.errors = apiError.fields ?? {};
@@ -282,6 +353,10 @@ export class AnamneseComponent implements OnInit {
     if (apiError.status === 401) {
       this.auth.logout();
       this.error = 'Sua sessão expirou. Entre novamente para continuar.';
+    } else if (temporario && !this.conflict && !Object.keys(this.errors).length) {
+      this.toast.erro(mensagem);
+    } else {
+      this.error = mensagem;
     }
   }
 }

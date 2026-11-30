@@ -24,7 +24,7 @@
     "section": "Trabalho e contato",
     "label": "Profissão",
     "type": "text",
-    "required": true,
+    "required": false,
     "maxLength": 80
   },
   {
@@ -32,7 +32,7 @@
     "section": "Trabalho e contato",
     "label": "Número/WhatsApp",
     "type": "tel",
-    "required": true,
+    "required": false,
     "maxLength": 15,
     "pattern": "\\(\\d{2}\\) \\d{4,5}-\\d{4}"
   },
@@ -41,7 +41,7 @@
     "section": "Origem",
     "label": "Como chegou até nós?",
     "type": "select",
-    "required": true,
+    "required": false,
     "options": [
       "Indicação de paciente",
       "Instagram",
@@ -56,7 +56,7 @@
     "section": "Origem",
     "label": "Informe como chegou até nós",
     "type": "text",
-    "required": true,
+    "required": false,
     "maxLength": 120,
     "when": {
       "key": "origin",
@@ -70,7 +70,7 @@
     "section": "Relacionamento com Comida e Hábitos",
     "label": "Como você se sente em relação ao seu corpo e saúde no dia a dia?",
     "type": "textarea",
-    "required": true,
+    "required": false,
     "maxLength": 500
   },
   {
@@ -78,7 +78,7 @@
     "section": "Relacionamento com Comida e Hábitos",
     "label": "Como está sua rotina alimentar?",
     "type": "textarea",
-    "required": true,
+    "required": false,
     "maxLength": 500
   },
   {
@@ -86,7 +86,7 @@
     "section": "Relacionamento com Comida e Hábitos",
     "label": "Quais alimentos ou preparações você gosta, evita ou sente dificuldade em incluir?",
     "type": "textarea",
-    "required": true,
+    "required": false,
     "maxLength": 500
   },
   {
@@ -94,7 +94,7 @@
     "section": "Relacionamento com Comida e Hábitos",
     "label": "Em quais momentos você percebe mais fome ou vontade de comer?",
     "type": "textarea",
-    "required": true,
+    "required": false,
     "maxLength": 500
   },
   {
@@ -102,7 +102,7 @@
     "section": "Relacionamento com Comida e Hábitos",
     "label": "Como costuma lidar com emoções, ansiedade ou cansaço na alimentação?",
     "type": "textarea",
-    "required": true,
+    "required": false,
     "maxLength": 500
   },
   {
@@ -110,7 +110,7 @@
     "section": "Relacionamento com Comida e Hábitos",
     "label": "Existe algum medo ou regra alimentar que você sente que pesa na sua rotina?",
     "type": "textarea",
-    "required": true,
+    "required": false,
     "maxLength": 500
   },
   {
@@ -118,7 +118,7 @@
     "section": "Relacionamento com Comida e Hábitos",
     "label": "Fome emocional",
     "type": "range",
-    "required": true,
+    "required": false,
     "min": 1,
     "max": 10,
     "step": 1
@@ -128,7 +128,7 @@
     "section": "Relacionamento com Comida e Hábitos",
     "label": "Satisfação corporal",
     "type": "range",
-    "required": true,
+    "required": false,
     "min": 1,
     "max": 10,
     "step": 1
@@ -138,7 +138,7 @@
     "section": "Relacionamento com Comida e Hábitos",
     "label": "Prazer ao se alimentar",
     "type": "range",
-    "required": true,
+    "required": false,
     "min": 1,
     "max": 10,
     "step": 1
@@ -148,7 +148,7 @@
     "section": "Rotina Alimentar",
     "label": "Conte como costuma ser um dia alimentar típico",
     "type": "textarea",
-    "required": true,
+    "required": false,
     "maxLength": 500
   },
   {
@@ -156,7 +156,7 @@
     "section": "Rotina Alimentar",
     "label": "Quantas refeições faz por dia?",
     "type": "number",
-    "required": true,
+    "required": false,
     "min": 1,
     "max": 20,
     "step": 1
@@ -166,7 +166,7 @@
     "section": "Rotina Alimentar",
     "label": "Costuma fazer refeições fora de casa?",
     "type": "select",
-    "required": true,
+    "required": false,
     "options": [
       "Sim",
       "Não"
@@ -177,7 +177,7 @@
     "section": "Rotina Alimentar",
     "label": "Tem alguma dieta específica?",
     "type": "select",
-    "required": true,
+    "required": false,
     "options": [
       "Não sigo dieta específica",
       "Vegetariana",
@@ -193,7 +193,7 @@
     "section": "Rotina Alimentar",
     "label": "Qual dieta específica?",
     "type": "text",
-    "required": true,
+    "required": false,
     "maxLength": 120,
     "when": {
       "key": "diet",
@@ -207,7 +207,7 @@
     "section": "Rotina Alimentar",
     "label": "Você faz uso de suplementos?",
     "type": "select",
-    "required": true,
+    "required": false,
     "options": [
       "Sim",
       "Não"
@@ -218,7 +218,7 @@
     "section": "Rotina Alimentar",
     "label": "Quais suplementos utiliza?",
     "type": "text",
-    "required": true,
+    "required": false,
     "maxLength": 160,
     "when": {
       "key": "supplement",
@@ -232,7 +232,7 @@
     "section": "Rotina Alimentar",
     "label": "Há algo na sua rotina alimentar que gostaria de melhorar?",
     "type": "textarea",
-    "required": true,
+    "required": false,
     "maxLength": 500
   },
   {
@@ -240,7 +240,7 @@
     "section": "Histórico de Saúde",
     "label": "Diagnóstico atual",
     "type": "checkbox",
-    "required": true,
+    "required": false,
     "options": [
       "Nenhum diagnóstico",
       "Diabetes",
@@ -257,7 +257,7 @@
     "section": "Histórico de Saúde",
     "label": "Qual diagnóstico?",
     "type": "text",
-    "required": true,
+    "required": false,
     "maxLength": 120,
     "when": {
       "key": "diagnoses",
@@ -271,7 +271,7 @@
     "section": "Histórico de Saúde",
     "label": "Usa medicação atualmente?",
     "type": "select",
-    "required": true,
+    "required": false,
     "options": [
       "Sim",
       "Não"
@@ -282,7 +282,7 @@
     "section": "Histórico de Saúde",
     "label": "Quais medicações utiliza?",
     "type": "textarea",
-    "required": true,
+    "required": false,
     "maxLength": 500,
     "when": {
       "key": "medication",
@@ -296,7 +296,7 @@
     "section": "Histórico de Saúde",
     "label": "Tem alergias?",
     "type": "select",
-    "required": true,
+    "required": false,
     "options": [
       "Sim",
       "Não"
@@ -307,7 +307,7 @@
     "section": "Histórico de Saúde",
     "label": "Quais alergias?",
     "type": "textarea",
-    "required": true,
+    "required": false,
     "maxLength": 500,
     "when": {
       "key": "allergy",
@@ -321,7 +321,7 @@
     "section": "Histórico de Saúde",
     "label": "Possui exames recentes?",
     "type": "select",
-    "required": true,
+    "required": false,
     "options": [
       "Sim",
       "Não"
@@ -332,7 +332,7 @@
     "section": "Histórico de Saúde",
     "label": "Qual exame?",
     "type": "select",
-    "required": true,
+    "required": false,
     "options": [
       "Hemograma",
       "Glicemia",
@@ -355,7 +355,7 @@
     "section": "Histórico de Saúde",
     "label": "Informe o exame",
     "type": "text",
-    "required": true,
+    "required": false,
     "maxLength": 120,
     "when": {
       "key": "exam",
@@ -369,7 +369,7 @@
     "section": "Histórico de Saúde",
     "label": "Histórico familiar relevante?",
     "type": "select",
-    "required": true,
+    "required": false,
     "options": [
       "Sim",
       "Não"
@@ -380,7 +380,7 @@
     "section": "Histórico de Saúde",
     "label": "Qual condição?",
     "type": "select",
-    "required": true,
+    "required": false,
     "options": [
       "Diabetes",
       "Hipertensão",
@@ -402,7 +402,7 @@
     "section": "Histórico de Saúde",
     "label": "Informe a condição",
     "type": "text",
-    "required": true,
+    "required": false,
     "maxLength": 120,
     "when": {
       "key": "familyCondition",
@@ -416,7 +416,7 @@
     "section": "Histórico de Saúde",
     "label": "Observações sobre saúde digestiva",
     "type": "textarea",
-    "required": true,
+    "required": false,
     "maxLength": 500
   },
   {
@@ -424,7 +424,7 @@
     "section": "Histórico de Saúde",
     "label": "Cor da urina habitual",
     "type": "select",
-    "required": true,
+    "required": false,
     "options": [
       "1 - Hidratado",
       "2 - Bem Hidratado",
@@ -441,7 +441,7 @@
     "section": "Histórico de Saúde",
     "label": "Faz uso de laxantes?",
     "type": "select",
-    "required": true,
+    "required": false,
     "options": [
       "Sim",
       "Não"
@@ -452,7 +452,7 @@
     "section": "Histórico de Saúde",
     "label": "Qual laxante e frequência de uso?",
     "type": "text",
-    "required": true,
+    "required": false,
     "maxLength": 160,
     "when": {
       "key": "laxative",
@@ -466,7 +466,7 @@
     "section": "Histórico de Saúde",
     "label": "Fezes (Escala de Bristol)",
     "type": "select",
-    "required": true,
+    "required": false,
     "options": [
       "Tipo 1 - Caroços duros separados (muito dura)",
       "Tipo 2 - Em forma de salsicha, mas encaroçada (dura e encostada)",
@@ -484,7 +484,7 @@
     "section": "Histórico de Saúde",
     "label": "Cor das fezes",
     "type": "select",
-    "required": true,
+    "required": false,
     "options": [
       "Castanho habitual",
       "Amarelada",
@@ -499,7 +499,7 @@
     "section": "Histórico de Saúde",
     "label": "Odor das fezes",
     "type": "select",
-    "required": true,
+    "required": false,
     "options": [
       "Normal / Característico",
       "Muito fétido / Pútrido",
@@ -512,7 +512,7 @@
     "section": "Histórico de Saúde",
     "label": "Regularidade de evacuação",
     "type": "select",
-    "required": true,
+    "required": false,
     "options": [
       "1 a 2 vezes ao dia",
       "3 ou mais vezes ao dia",
@@ -525,7 +525,7 @@
     "section": "Atividade Física",
     "label": "Pratica atividade física regularmente?",
     "type": "select",
-    "required": true,
+    "required": false,
     "options": [
       "Sim",
       "Não"
@@ -536,7 +536,7 @@
     "section": "Atividade Física",
     "label": "Tipo de atividade",
     "type": "checkbox",
-    "required": true,
+    "required": false,
     "options": [
       "Caminhada",
       "Corrida",
@@ -556,7 +556,7 @@
     "section": "Atividade Física",
     "label": "Qual atividade?",
     "type": "text",
-    "required": true,
+    "required": false,
     "maxLength": 120,
     "when": {
       "key": "activities",
@@ -570,7 +570,7 @@
     "section": "Atividade Física",
     "label": "Frequência semanal",
     "type": "select",
-    "required": true,
+    "required": false,
     "options": [
       "1 vez por semana",
       "2 vezes por semana",
@@ -590,7 +590,7 @@
     "section": "Atividade Física",
     "label": "Intensidade",
     "type": "select",
-    "required": true,
+    "required": false,
     "options": [
       "Leve",
       "Moderada",
@@ -609,7 +609,7 @@
     "section": "Sono e Estresse",
     "label": "Quantas horas de sono costuma ter por noite?",
     "type": "select",
-    "required": true,
+    "required": false,
     "options": [
       "Menos de 5 horas",
       "5 a 6 horas",
@@ -622,7 +622,7 @@
     "section": "Sono e Estresse",
     "label": "Sente-se descansado(a) ao acordar?",
     "type": "select",
-    "required": true,
+    "required": false,
     "options": [
       "Sim",
       "Não"
@@ -633,7 +633,7 @@
     "section": "Sono e Estresse",
     "label": "Sente-se frequentemente estressado(a)?",
     "type": "select",
-    "required": true,
+    "required": false,
     "options": [
       "Sim",
       "Não"
@@ -644,7 +644,7 @@
     "section": "Objetivos e Expectativas",
     "label": "Quais seus principais objetivos?",
     "type": "checkbox",
-    "required": true,
+    "required": false,
     "options": [
       "Perder peso",
       "Ganhar massa muscular",
@@ -657,7 +657,7 @@
     "section": "Objetivos e Expectativas",
     "label": "Qual objetivo?",
     "type": "text",
-    "required": true,
+    "required": false,
     "maxLength": 160,
     "when": {
       "key": "objectives",
@@ -671,7 +671,7 @@
     "section": "Objetivos e Expectativas",
     "label": "Já tentou alcançar esses objetivos antes? Como foi?",
     "type": "textarea",
-    "required": true,
+    "required": false,
     "maxLength": 500
   },
   {
@@ -679,7 +679,7 @@
     "section": "Objetivos e Expectativas",
     "label": "Possui prazo para atingir seus objetivos?",
     "type": "select",
-    "required": true,
+    "required": false,
     "options": [
       "Não tenho prazo",
       "Até 1 mês",
@@ -694,7 +694,7 @@
     "section": "Objetivos e Expectativas",
     "label": "Por que esse prazo é importante?",
     "type": "textarea",
-    "required": true,
+    "required": false,
     "maxLength": 500,
     "when": {
       "key": "deadline",
@@ -712,7 +712,7 @@
     "section": "Considerações finais",
     "label": "Existe algo mais que gostaria de compartilhar sobre hábitos ou saúde?",
     "type": "textarea",
-    "required": true,
+    "required": false,
     "maxLength": 500
   }
 ]

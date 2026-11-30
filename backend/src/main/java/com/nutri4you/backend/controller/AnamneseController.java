@@ -26,20 +26,10 @@ public class AnamneseController {
     public ApiResponse<AnamneseResponse> get(Authentication auth, @PathVariable Integer id) {
         return ApiResponse.ok(service.get(nutritionist(auth), id), "Anamnese carregada.");
     }
-    @PutMapping("/{id}/anamnese/rascunho")
-    public ApiResponse<AnamneseResponse> draft(Authentication auth, @PathVariable Integer id,
-        @RequestBody AnamneseRequest request) {
-        return ApiResponse.ok(service.save(nutritionist(auth), id, request, false), "Rascunho salvo.");
-    }
     @PutMapping("/{id}/anamnese")
-    public ApiResponse<AnamneseResponse> finalizeRecord(Authentication auth, @PathVariable Integer id,
+    public ApiResponse<AnamneseResponse> save(Authentication auth, @PathVariable Integer id,
         @RequestBody AnamneseRequest request) {
-        return ApiResponse.ok(service.save(nutritionist(auth), id, request, true), "Anamnese finalizada.");
-    }
-    @DeleteMapping("/{id}/anamnese/rascunho")
-    public ApiResponse<AnamneseResponse> discard(Authentication auth, @PathVariable Integer id,
-        @RequestParam Long versao) {
-        return ApiResponse.ok(service.discard(nutritionist(auth), id, versao), "Rascunho descartado.");
+        return ApiResponse.ok(service.save(nutritionist(auth), id, request), "Anamnese salva.");
     }
     private Nutricionista nutritionist(Authentication auth) {
         if (auth == null || !(auth.getPrincipal() instanceof Nutricionista user))

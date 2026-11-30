@@ -1,5 +1,6 @@
 package com.nutri4you.backend.controller;
 
+import com.nutri4you.backend.service.PrivacidadeService;
 import com.jayway.jsonpath.JsonPath;
 import com.nutri4you.backend.dto.PrescricaoDTO.Nutrientes;
 import com.nutri4you.backend.model.Consulta;
@@ -48,6 +49,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @Transactional
 class UsuarioControllerTest {
+    @Autowired PrivacidadeService privacidade;
 
     private static final ZoneId FUSO_HORARIO = ZoneId.of("America/Sao_Paulo");
 
@@ -88,6 +90,7 @@ class UsuarioControllerTest {
     void seed() {
         nutricionista = nutricionistaRepository.save(TestDataFactory.nutricionista(passwordEncoder));
         paciente = pacienteRepository.save(TestDataFactory.pacienteConfirmado(passwordEncoder));
+        TestDataFactory.registrarAceite(privacidade, nutricionista, paciente);
         relacaoClinicaRepository.save(RelacaoClinica.criar(paciente, nutricionista));
     }
 
@@ -145,7 +148,7 @@ class UsuarioControllerTest {
     }
 
     @Test
-    void dashboardPacienteRetornaConsumoDietaEProximaConsultaFutura() throws Exception {
+    void dashboardPacienteRetornaMetaDietaEProximaConsultaMesmoSemRefeicoesPrevistas() throws Exception {
         LocalDateTime agora = LocalDateTime.now(FUSO_HORARIO);
         LocalDateTime passada = agora.minusMinutes(30).withSecond(0).withNano(0);
         Consulta consultaPassada = new Consulta(paciente, nutricionista, passada);
@@ -186,8 +189,9 @@ class UsuarioControllerTest {
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.nomePaciente").value(paciente.getNome()))
-                .andExpect(jsonPath("$.data.consumo.caloriasConsumidas").value(1850.0))
-                .andExpect(jsonPath("$.data.consumo.metaCalorias").value(2100.0))
+                .andExpect(jsonPath("$.data.consumo").value(nullValue()))
+                .andExpect(jsonPath("$.data.totalPrescrito").value(nullValue()))
+                .andExpect(jsonPath("$.data.dietaAtiva.metaKcal").value(2100.0))
                 .andExpect(jsonPath("$.data.dietaAtiva.metaProteina").value(180.0))
                 .andExpect(jsonPath("$.data.proximaConsulta.id").value(consulta.getId()))
                 .andExpect(jsonPath("$.data.proximaConsulta.nutricionistaNome").value(nutricionista.getNome()))
@@ -205,6 +209,9 @@ class UsuarioControllerTest {
         mockMvc.perform(get("/api/v1/usuarios/me/dashboard")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.dietaAtiva").value(nullValue()))
+                .andExpect(jsonPath("$.data.consumo").value(nullValue()))
+                .andExpect(jsonPath("$.data.totalPrescrito").value(nullValue()))
                 .andExpect(jsonPath("$.data.proximaConsulta").value(nullValue()));
     }
 
