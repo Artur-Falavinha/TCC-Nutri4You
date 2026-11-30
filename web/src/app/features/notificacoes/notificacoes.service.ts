@@ -17,6 +17,14 @@ export interface NotificacaoConsulta {
 
 export interface NotificacaoVinculo { id: number; pacienteNome: string; versao: number }
 
+export interface NotificacaoRespostaVinculo {
+  id: number;
+  pacienteId: number;
+  pacienteNome: string;
+  tipo: 'ACEITO' | 'RECUSADO';
+  criadaEm: string;
+}
+
 export interface NotificacaoResultadoExame {
   id: number;
   pacienteId: number;
@@ -29,6 +37,7 @@ export interface NotificacaoResultadoExame {
 interface NotificacoesPendentes {
   consultas: NotificacaoConsulta[];
   vinculos: NotificacaoVinculo[];
+  respostasVinculos: NotificacaoRespostaVinculo[];
   resultados: NotificacaoResultadoExame[];
 }
 
@@ -39,10 +48,16 @@ export class NotificacoesService {
 
   listar() { return this.api.get<NotificacaoConsulta[]>(this.path); }
   listarVinculos() { return this.api.get<NotificacaoVinculo[]>(`${this.path}/vinculos`); }
+  listarRespostasVinculos() {
+    return this.api.get<NotificacaoRespostaVinculo[]>(`${this.path}/vinculos/respostas`);
+  }
   listarResultados() { return this.api.get<NotificacaoResultadoExame[]>(`${this.path}/exames`); }
 
   listarPendentes() {
-    return forkJoin({ consultas: this.listar(), vinculos: this.listarVinculos(), resultados: this.listarResultados() });
+    return forkJoin({
+      consultas: this.listar(), vinculos: this.listarVinculos(),
+      respostasVinculos: this.listarRespostasVinculos(), resultados: this.listarResultados()
+    });
   }
 
   contarNaoVistas(usuarioId: number, pendentes: NotificacoesPendentes): number {
@@ -68,10 +83,11 @@ export class NotificacoesService {
     return this.api.post<void>(`${this.path}/${item.id}/decisao`, { aceitar, versao: item.versao });
   }
 
-  private chaves({ consultas, vinculos, resultados }: NotificacoesPendentes): string[] {
+  private chaves({ consultas, vinculos, respostasVinculos, resultados }: NotificacoesPendentes): string[] {
     return [
       ...consultas.map(({ id, versao }) => `consulta:${id}:${versao}`),
       ...vinculos.map(({ id, versao }) => `vinculo:${id}:${versao}`),
+      ...respostasVinculos.map(({ id }) => `resposta-vinculo:${id}`),
       ...resultados.map(({ id }) => `exame:${id}`)
     ];
   }

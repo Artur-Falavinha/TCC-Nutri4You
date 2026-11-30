@@ -1,6 +1,7 @@
 package com.nutri4you.backend.service;
 
 import com.nutri4you.backend.exception.AcessoNegadoException;
+import com.nutri4you.backend.model.NotificacaoRespostaVinculo.Tipo;
 import com.nutri4you.backend.model.Nutricionista;
 import com.nutri4you.backend.support.ClinicalServiceTestSupport;
 import com.nutri4you.backend.support.TestDataFactory;
@@ -13,6 +14,44 @@ class VinculoEPrivacidadeTest extends ClinicalServiceTestSupport {
     @Autowired SolicitacaoVinculoService vinculos;
     @Autowired GestaoPacienteService gestao;
     @Autowired PrivacidadeService privacidade;
+
+    @Test void avisaNutricionistaSobreAceiteERecusaDoPaciente() {
+        gestao.desvincularPaciente(paciente, nutri.getId());
+        gestao.vincular(nutri, paciente.getId());
+        var primeiroConvite = vinculos.listar(paciente).getFirst();
+        vinculos.decidir(paciente, primeiroConvite.id(), primeiroConvite.versao(), true);
+        assertThat(vinculos.listarRespostas(nutri)).extracting(resposta -> resposta.tipo())
+                .containsExactly(Tipo.ACEITO);
+
+        gestao.desvincularPaciente(paciente, nutri.getId());
+        gestao.vincular(nutri, paciente.getId());
+        var segundoConvite = vinculos.listar(paciente).getFirst();
+        vinculos.decidir(paciente, segundoConvite.id(), segundoConvite.versao(), false);
+        assertThat(vinculos.listarRespostas(nutri)).extracting(resposta -> resposta.tipo())
+                .containsExactly(Tipo.RECUSADO, Tipo.ACEITO);
+        assertThat(vinculos.listarRespostas(nutri)).extracting(resposta -> resposta.pacienteId())
+                .containsExactly(paciente.getId(), paciente.getId());
+
+        var outro = nutricionistas.save(new Nutricionista("Outro", "outro-vinculo@example.test",
+                encoder.encode("senha-teste"), "CRN8-98766"));
+        assertThat(vinculos.listarRespostas(outro)).isEmpty();
+    }
+
+    @Test void vinculoEncerradoPermiteBuscaENovoConviteSemAcessoAteAceite() {
+        var relacaoOriginal = relacoes.findByPaciente_IdAndNutricionista_Id(paciente.getId(), nutri.getId()).orElseThrow();
+        gestao.desvincularPaciente(paciente, nutri.getId());
+
+        assertThat(gestao.buscarPaciente(nutri, paciente.getEmail(), null).id()).isEqualTo(paciente.getId());
+        assertThat(gestao.buscarPaciente(nutri, null, paciente.getCpf()).id()).isEqualTo(paciente.getId());
+        assertThatThrownBy(() -> gestao.exigirAcesso(nutri, paciente.getId())).isInstanceOf(AcessoNegadoException.class);
+
+        gestao.vincular(nutri, paciente.getId());
+        assertThatThrownBy(() -> gestao.exigirAcesso(nutri, paciente.getId())).isInstanceOf(AcessoNegadoException.class);
+        var convite = vinculos.listar(paciente).getFirst();
+        assertThat(convite.id()).isEqualTo(relacaoOriginal.getId());
+        vinculos.decidir(paciente, convite.id(), convite.versao(), true);
+        assertThat(gestao.exigirAcesso(nutri, paciente.getId()).getId()).isEqualTo(paciente.getId());
+    }
 
     @Test void pacienteSolicitaENutricionistaAceitaSemAtivarSegundoVinculo() {
         var titular = pacientes.save(TestDataFactory.outroPaciente(encoder));

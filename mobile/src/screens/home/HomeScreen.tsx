@@ -283,7 +283,7 @@ export function HomeScreen({ navigation }: Props) {
           )}
 
           <View style={sectionCardStyles.superficie}>
-            <SectionCardHeader titulo="Nutricionistas vinculados" icone="users" />
+            <SectionCardHeader titulo="Nutricionista vinculado(a)" icone="users" />
             {vinculos.length === 0 ? (
               <Text style={perfilStyles.estadoVazio}>Nenhum nutricionista vinculado.</Text>
             ) : (

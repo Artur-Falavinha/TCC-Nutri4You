@@ -16,15 +16,19 @@ import {
 
 interface Props {
   onAceito: (vinculo: NutricionistaVinculo) => void;
+  pedidos?: SolicitacaoVinculo[];
+  onDecidido?: () => Promise<void>;
 }
 
-export function SolicitacoesVinculo({ onAceito }: Props) {
-  const [solicitacoes, setSolicitacoes] = useState<SolicitacaoVinculo[]>([]);
-  const [carregando, setCarregando] = useState(true);
+export function SolicitacoesVinculo({ onAceito, pedidos, onDecidido }: Props) {
+  const [pedidosLocais, setSolicitacoes] = useState<SolicitacaoVinculo[]>([]);
+  const solicitacoes = pedidos ?? pedidosLocais;
+  const [carregando, setCarregando] = useState(pedidos === undefined);
   const [decisao, setDecisao] = useState<{ solicitacao: SolicitacaoVinculo; aceitar: boolean } | null>(null);
   const [erro, setErro] = useState('');
 
   useEffect(() => {
+    if (pedidos !== undefined) return;
     let vigente = true;
     void listarSolicitacoesVinculo()
       .then((pedidos) => {
@@ -37,7 +41,7 @@ export function SolicitacoesVinculo({ onAceito }: Props) {
         if (vigente) setCarregando(false);
       });
     return () => { vigente = false; };
-  }, []);
+  }, [pedidos]);
 
   const decidir = async (solicitacao: SolicitacaoVinculo, aceitar: boolean) => {
     setErro('');
@@ -46,6 +50,7 @@ export function SolicitacoesVinculo({ onAceito }: Props) {
       setSolicitacoes((atuais) => atuais.filter((item) => item.id !== solicitacao.id));
       if (vinculo) onAceito(vinculo);
       toast.sucesso(aceitar ? 'Vínculo aceito.' : 'Solicitação recusada.');
+      await onDecidido?.();
     } catch (falha) {
       toast.erro(falha instanceof ApiError ? falha.message : 'Não foi possível responder à solicitação.');
     } finally {
