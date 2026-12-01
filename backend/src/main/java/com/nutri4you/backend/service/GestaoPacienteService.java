@@ -80,10 +80,6 @@ public class GestaoPacienteService {
                     .orElseThrow(PacienteNaoEncontradoException::new);
         }
 
-        if (relacaoClinicaRepository.existsByPaciente_IdAndNutricionista_IdAndEncerradaEmIsNotNull(
-                paciente.getId(), nutricionista.getId())) {
-            throw new PacienteNaoEncontradoException();
-        }
         return paraResumo(paciente);
     }
 

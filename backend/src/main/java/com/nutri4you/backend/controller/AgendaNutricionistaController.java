@@ -5,6 +5,7 @@ import com.nutri4you.backend.dto.DecisaoConsultaRequest;
 import com.nutri4you.backend.dto.HorarioAtendimentoDTO;
 import com.nutri4you.backend.dto.PreferenciaEmailAgendaDTO;
 import com.nutri4you.backend.dto.NotificacaoConsultaDTO;
+import com.nutri4you.backend.dto.NotificacaoRespostaVinculoDTO;
 import com.nutri4you.backend.dto.SemanaAgendaDTO;
 import com.nutri4you.backend.exception.AcessoNegadoException;
 import com.nutri4you.backend.model.Nutricionista;
@@ -34,6 +35,12 @@ public class AgendaNutricionistaController {
     @GetMapping("/notificacoes/vinculos")
     public ApiResponse<List<SolicitacaoVinculoService.PedidoRecebido>> listarVinculos(Authentication auth) {
         return ApiResponse.ok(solicitacoesVinculo.listarRecebidas(nutricionista(auth)), "Solicitações de vínculo carregadas.");
+    }
+
+    @GetMapping("/notificacoes/vinculos/respostas")
+    public ApiResponse<List<NotificacaoRespostaVinculoDTO>> listarRespostasVinculos(Authentication auth) {
+        return ApiResponse.ok(solicitacoesVinculo.listarRespostas(nutricionista(auth)),
+                "Respostas aos convites de vínculo carregadas.");
     }
 
     @PostMapping("/notificacoes/vinculos/{id}/decisao")

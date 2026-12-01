@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { AppState } from 'react-native';
 
 import { getToken } from '../../core/auth/token-storage';
-import { carregarPerfil } from '../../core/perfil/perfil.service';
+import { carregarPerfil, listarSolicitacoesVinculo, type SolicitacaoVinculo } from '../../core/perfil/perfil.service';
 import type { RootStackParamList } from '../../navigation/types';
 import type { Appointment } from '../appointments/appointments.models';
 import { listAppointments } from '../appointments/appointments.service';
@@ -19,6 +19,7 @@ interface Sessao {
 
 interface DadosNotificacoes {
   avisos: AvisoPaciente[];
+  solicitacoesVinculo: SolicitacaoVinculo[];
   lembretes: Appointment[];
   quantidade: number;
   nome: string;
@@ -33,7 +34,7 @@ interface EstadoNotificacoes extends DadosNotificacoes {
   carregar: (modo: Modo) => Promise<void>;
 }
 
-const inicial: DadosNotificacoes = { avisos: [], lembretes: [], quantidade: 0, nome: '' };
+const inicial: DadosNotificacoes = { avisos: [], solicitacoesVinculo: [], lembretes: [], quantidade: 0, nome: '' };
 const mensagemErro = 'Não foi possível carregar suas notificações. Tente novamente.';
 const rotasPublicas = new Set<keyof RootStackParamList>(['Login', 'CriarConta', 'Health']);
 const ContextoNotificacoes = createContext<EstadoNotificacoes | null>(null);
@@ -78,8 +79,8 @@ export function NotificacoesProvider({ children, rota }: PropsWithChildren<{ rot
         sessaoAtual.current = sessao;
       }
 
-      const [consultas, avisosConsultas, avisosPlanos, avisosExames] = await Promise.all([
-        listAppointments(), listarAvisosConsulta(), listarAvisosPlanos(), listarAvisosExames()
+      const [consultas, avisosConsultas, avisosPlanos, avisosExames, solicitacoesVinculo] = await Promise.all([
+        listAppointments(), listarAvisosConsulta(), listarAvisosPlanos(), listarAvisosExames(), listarSolicitacoesVinculo()
       ]);
       if (!vigente()) return;
       const avisos = [...avisosConsultas, ...avisosPlanos, ...avisosExames]
@@ -90,13 +91,14 @@ export function NotificacoesProvider({ children, rota }: PropsWithChildren<{ rot
       ));
       const lembretes = selecionarLembretes(consultas ?? [], new Date(Date.now()))
         .filter(({ id, status }) => !statusNotificados.has(id + ':' + status));
-      const chaves = new Set([...avisos.map(chaveAviso), ...lembretes.map(chaveLembrete)]);
+      const chaves = new Set([...avisos.map(chaveAviso), ...lembretes.map(chaveLembrete),
+        ...solicitacoesVinculo.map(({ id, versao }) => `vinculo:${id}:${versao}`)]);
       const quantidade = [...chaves].filter(chave => !sessao.vistas.has(chave)).length;
       if (telaAberta && (quantidade > 0 || chaves.size !== sessao.vistas.size)) {
         sessao.vistas = chaves;
         gravarVistas(sessao.id, chaves);
       }
-      setDados({ avisos, lembretes, quantidade: telaAberta ? 0 : quantidade, nome: sessao.nome });
+      setDados({ avisos, solicitacoesVinculo, lembretes, quantidade: telaAberta ? 0 : quantidade, nome: sessao.nome });
       setErro('');
     } catch {
       if (vigente() && modo !== 'silencioso') setErro(mensagemErro);

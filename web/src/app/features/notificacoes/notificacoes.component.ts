@@ -2,7 +2,7 @@ import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { finalize, forkJoin } from 'rxjs';
+import { finalize, forkJoin, timer } from 'rxjs';
 import { ToastService } from '../../core/services/toast.service';
 import { ApiErrorResponse } from '../../core/models/api-response.model';
 import { AuthService } from '../../core/services/auth.service';
@@ -10,7 +10,7 @@ import { DialogoConfirmacaoComponent } from '../../shared/components/dialogo-con
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import { UiButtonComponent } from '../../shared/components/ui-button/ui-button.component';
 import { DataHoraClinicaPipe } from '../../shared/pipes/data-hora-clinica.pipe';
-import { NotificacaoConsulta, NotificacaoResultadoExame, NotificacaoVinculo,
+import { NotificacaoConsulta, NotificacaoRespostaVinculo, NotificacaoResultadoExame, NotificacaoVinculo,
   NotificacoesService, TipoNotificacaoConsulta } from './notificacoes.service';
 
 type Decisao =
@@ -36,6 +36,7 @@ export class NotificacoesComponent implements OnInit {
   };
   itens: NotificacaoConsulta[] = [];
   vinculos: NotificacaoVinculo[] = [];
+  respostasVinculos: NotificacaoRespostaVinculo[] = [];
   resultados: NotificacaoResultadoExame[] = [];
   carregando = true;
   decidindo: number | null = null;
@@ -43,21 +44,31 @@ export class NotificacoesComponent implements OnInit {
   erroDecisao = '';
   erro = '';
 
-  ngOnInit(): void { this.carregar(); }
+  ngOnInit(): void {
+    this.carregar();
+    timer(30_000, 30_000).pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.carregar(true));
+  }
 
-  carregar(): void {
-    this.carregando = true;
-    this.erro = '';
+  carregar(silencioso = false): void {
+    if (!silencioso) {
+      this.carregando = true;
+      this.erro = '';
+    }
     forkJoin({ usuario: this.auth.fetchMe(), pendentes: this.service.listarPendentes() })
-      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => { this.carregando = false; }))
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => { if (!silencioso) this.carregando = false; }))
       .subscribe({
         next: ({ usuario, pendentes }) => {
           this.itens = pendentes.consultas;
           this.vinculos = pendentes.vinculos;
+          this.respostasVinculos = pendentes.respostasVinculos;
           this.resultados = pendentes.resultados;
           this.service.marcarComoVistas(usuario.id, pendentes);
+          this.erro = '';
         },
-        error: (erro: ApiErrorResponse) => { this.erro = erro.message || 'Não foi possível carregar as notificações.'; }
+        error: (erro: ApiErrorResponse) => {
+          if (!silencioso) this.erro = erro.message || 'Não foi possível carregar as notificações.';
+        }
       });
   }
 

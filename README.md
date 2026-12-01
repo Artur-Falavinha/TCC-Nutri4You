@@ -1,8 +1,8 @@
-# TCC — I Need a Nutri
+# TCC — Nutri4You
 
-Repositório do projeto **I Need a Nutri** (TCC).
+Repositório do projeto **Nutri4You** (TCC).
 
-* **Repositório remoto:** [github.com/Artur-Falavinha/TCC-I-Need-A-Nutri](https://github.com/Artur-Falavinha/TCC-I-Need-A-Nutri)
+* **Repositório remoto:** [github.com/Artur-Falavinha/TCC-Nutri4You](https://github.com/Artur-Falavinha/TCC-Nutri4You)
 
 ## Documentação
 
@@ -25,7 +25,7 @@ docker compose up --build
 
 *(Modo detached: `docker compose up --build -d`)*
 
-### Testar auth web (Sprint 2)
+### Acessar o web
 
 | Passo | Ação |
 | --- | --- |
@@ -38,6 +38,14 @@ docker compose up --build
 O acesso exige um aceite registrado. As contas seed sem aceite servem para consultar os dados de exemplo no banco.
 
 Health check da API: **[http://localhost:8080/api/v1/health](http://localhost:8080/api/v1/health)**
+
+### Vínculos e notificações
+
+O paciente pode receber um convite de vínculo do nutricionista e aceitá-lo ou recusá-lo no aplicativo mobile, pela tela inicial ou pela central de notificações. Convites pendentes entram na contagem do sino. O aplicativo consulta as notificações ao abrir a tela e ao voltar ao primeiro plano; elas são exibidas dentro do sistema, sem notificação push do aparelho.
+
+O nutricionista acompanha solicitações feitas por pacientes e as respostas aos convites que enviou em **[Notificações](http://localhost:4200/notificacoes)**. Aceites e recusas aparecem na central e entram na contagem do sino até a leitura. Com a central aberta, a lista é atualizada a cada 30 segundos. Cada resposta aparece somente para a conta do nutricionista que enviou o convite.
+
+Um paciente mantém apenas um vínculo ativo por vez. Ao encerrar o vínculo, o histórico clínico permanece no banco; o acesso do nutricionista à ficha depende de um novo convite aceito. O mesmo paciente pode ser localizado novamente para esse convite.
 
 ### Entrega de e-mail por SMTP
 
@@ -54,7 +62,7 @@ No desenvolvimento local, mantenha `APP_EMAIL_WEB_BASE_URL=http://localhost:4200
 
 | Sintoma | Comando / ação |
 | --- | --- |
-| Erro de schema / tabela inexistente (Postgres antigo) | `docker compose down -v` e `docker compose up --build` *(recria volume + aplica `database/init.sql`)* |
+| Erro de schema / tabela inexistente | Confira os logs do Flyway com `docker compose logs backend` e reinicie o backend com `docker compose restart backend` |
 | Frontend não acha pacote novo (`@phosphor-icons/web`, etc.) | `docker compose up --build web` *(entrypoint roda `npm install` ao iniciar)* |
 | Porta 8080 ou 4200 ocupada | Pare o processo local ou ajuste as portas no `docker-compose.yaml` |
 | Backend sobe antes do Postgres | Resolvido: `depends_on` + healthcheck no compose |
@@ -126,6 +134,14 @@ Para visualizar e gerenciar as tabelas e dados do PostgreSQL conteinerizado (atr
 
 *(Nota: Certifique-se de deixar o campo Group em branco ao configurar a conexão na sua ferramenta para evitar conflitos de cache).*
 
-## Próximos passos
+## Licenciamento
 
-Desenvolvimento contínuo das features de backend, frontend e mobile do TCC.
+O código-fonte do Nutri4You está licenciado sob a GNU General
+Public License versão 3 (GPLv3), conforme o arquivo LICENSE.
+
+A parte escrita do trabalho está sob licença Creative Commons
+Atribuição–NãoComercial–CompartilhaIgual (CC-BY-NC-SA),
+conforme a Resolução 01/25-TADS.
+
+As dependências e os materiais de terceiros mantêm suas
+respectivas licenças.

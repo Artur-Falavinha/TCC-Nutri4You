@@ -21,13 +21,14 @@ import { useNotificacoes } from '../../features/notificacoes/NotificacoesProvide
 import { chaveAviso, type AvisoPaciente } from '../../features/notificacoes/notificacoes.service';
 import { RootStackParamList } from '../../navigation/types';
 import { colors, fontFamily, radius, spacing } from '../../theme/tokens';
+import { SolicitacoesVinculo } from '../home/SolicitacoesVinculo';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Notificacoes'>;
 
 export function NotificationsScreen({ navigation }: Props) {
   const { width } = useWindowDimensions();
   const [menuVisivel, setMenuVisivel] = useState(false);
-  const { avisos, lembretes, nome, carregando, atualizando, erro, carregar } = useNotificacoes();
+  const { avisos, solicitacoesVinculo, lembretes, nome, carregando, atualizando, erro, carregar } = useNotificacoes();
   const larguraMaxima = width >= 640 ? 760 : 560;
   const margemCompacta = width < 420 && styles.margemCompacta;
   const pronto = !carregando && !erro;
@@ -57,7 +58,7 @@ export function NotificationsScreen({ navigation }: Props) {
       >
         <View style={styles.introducao}>
           <Text style={styles.titulo} accessibilityRole="header" aria-level={1}>Notificações</Text>
-          <Text style={styles.subtitulo}>Atualizações sobre consultas, dieta e exames</Text>
+          <Text style={styles.subtitulo}>Atualizações sobre vínculos, consultas, dieta e exames</Text>
         </View>
 
         {carregando ? (
@@ -86,7 +87,7 @@ export function NotificationsScreen({ navigation }: Props) {
           </View>
         ) : null}
 
-        {pronto && avisos.length === 0 && lembretes.length === 0 ? (
+        {pronto && avisos.length === 0 && lembretes.length === 0 && solicitacoesVinculo.length === 0 ? (
           <View style={[sectionCardStyles.superficie, styles.estado]}>
             <View style={[styles.icone, styles.iconeVazio]} aria-hidden>
               <Feather name="bell" size={24} color={colors.brandDark} />
@@ -95,11 +96,15 @@ export function NotificationsScreen({ navigation }: Props) {
               <Text style={[styles.tituloCartao, styles.centralizado]} accessibilityRole="header" aria-level={2}>
                 Tudo em dia
               </Text>
-              <Text style={[styles.texto, styles.centralizado]}>Os avisos sobre consultas, dieta e exames aparecem aqui.</Text>
+              <Text style={[styles.texto, styles.centralizado]}>Os avisos sobre vínculos, consultas, dieta e exames aparecem aqui.</Text>
             </View>
           </View>
         ) : null}
 
+        {pronto && solicitacoesVinculo.length > 0 ? (
+          <SolicitacoesVinculo pedidos={solicitacoesVinculo} onAceito={() => undefined}
+            onDecidido={() => carregar('silencioso')} />
+        ) : null}
         {pronto && avisos.length > 0 ? <Text style={styles.tituloCartao} accessibilityRole="header" aria-level={2}>Atualizações recentes</Text> : null}
         {pronto ? avisos.map(aviso => (
           <CartaoAviso key={chaveAviso(aviso)} aviso={aviso} navigation={navigation} />

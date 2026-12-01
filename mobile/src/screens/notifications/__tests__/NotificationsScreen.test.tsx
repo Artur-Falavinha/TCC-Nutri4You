@@ -3,7 +3,8 @@ import renderer, { act } from 'react-test-renderer';
 import { Text } from 'react-native';
 
 import { getToken } from '../../../core/auth/token-storage';
-import { carregarPerfil } from '../../../core/perfil/perfil.service';
+import { carregarPerfil, decidirSolicitacaoVinculo, listarSolicitacoesVinculo } from '../../../core/perfil/perfil.service';
+import { DialogoConfirmacao } from '../../../components/feedback/DialogoConfirmacao';
 import { gravarVistas, lerVistas } from '../../../features/notificacoes/leitura-storage';
 import { NotificacoesProvider, useNotificacoes } from '../../../features/notificacoes/NotificacoesProvider';
 import { listarAvisosConsulta, listarAvisosExames, listarAvisosPlanos } from '../../../features/notificacoes/notificacoes.service';
@@ -12,7 +13,11 @@ import { listAppointments } from '../../../features/appointments/appointments.se
 import { NotificationsScreen } from '../NotificationsScreen';
 
 jest.mock('../../../core/auth/token-storage', () => ({ getToken: jest.fn() }));
-jest.mock('../../../core/perfil/perfil.service', () => ({ carregarPerfil: jest.fn() }));
+jest.mock('../../../core/perfil/perfil.service', () => ({
+  carregarPerfil: jest.fn(), listarSolicitacoesVinculo: jest.fn(), decidirSolicitacaoVinculo: jest.fn()
+}));
+jest.mock('../../../components/feedback/DialogoConfirmacao', () => ({ DialogoConfirmacao: () => null }));
+jest.mock('../../../components/feedback/toast', () => ({ toast: { sucesso: jest.fn(), erro: jest.fn() } }));
 jest.mock('../../../features/notificacoes/leitura-storage', () => ({ lerVistas: jest.fn(), gravarVistas: jest.fn() }));
 jest.mock('../../../features/notificacoes/notificacoes.service', () => ({
   ...jest.requireActual('../../../features/notificacoes/notificacoes.service'),
@@ -61,8 +66,53 @@ describe('NotificationsScreen', () => {
     jest.mocked(listarAvisosConsulta).mockResolvedValue([]);
     jest.mocked(listarAvisosExames).mockResolvedValue([]);
     jest.mocked(listarAvisosPlanos).mockResolvedValue([]);
+    jest.mocked(listarSolicitacoesVinculo).mockResolvedValue([]);
   });
   afterEach(() => jest.restoreAllMocks());
+
+  it.each([true, false])('permite responder ao convite na central (aceitar: %s) e remove o pedido decidido', async aceitar => {
+    const convite = { id: 3, nutricionistaNome: 'Nutri Gabriel', versao: 2 };
+    appointments.mockResolvedValue([]);
+    jest.mocked(listarSolicitacoesVinculo).mockResolvedValue([convite]);
+    jest.mocked(decidirSolicitacaoVinculo).mockResolvedValue(aceitar
+      ? { id: 1, nome: 'Nutri Gabriel', email: 'nutri@example.test' } : null);
+    const tree = await renderScreen();
+    expect(tree.root.findAllByType(Text).map(item => item.props.children)).toContain('Nutri Gabriel');
+    expect(tree.root.findAllByType(Text).map(item => item.props.children)).not.toContain('Tudo em dia');
+    const rotulo = (aceitar ? 'Aceitar' : 'Recusar') + ' vínculo com Nutri Gabriel';
+    const botao = tree.root.findAllByProps({ accessibilityRole: 'button' })
+      .find(item => item.props.accessibilityLabel === rotulo)!;
+    await act(async () => botao.props.onPress());
+    expect(decidirSolicitacaoVinculo).not.toHaveBeenCalled();
+    jest.mocked(listarSolicitacoesVinculo).mockResolvedValue([]);
+    await act(async () => tree.root.findByType(DialogoConfirmacao).props.acoes[1].executar());
+    expect(decidirSolicitacaoVinculo).toHaveBeenCalledWith(convite, aceitar);
+    expect(tree.root.findAllByType(Text).map(item => item.props.children)).toContain('Tudo em dia');
+    await act(async () => tree.unmount());
+  });
+
+  it('conta convites no sino e reconhece nova solicitação da mesma relação pela versão', async () => {
+    const convite = { id: 3, nutricionistaNome: 'Nutri Gabriel', versao: 2 };
+    appointments.mockResolvedValue([]);
+    jest.mocked(listarSolicitacoesVinculo).mockResolvedValue([convite]);
+    function Quantidade() { return <Text>{useNotificacoes().quantidade}</Text>; }
+    let tree!: renderer.ReactTestRenderer;
+    await act(async () => {
+      tree = renderer.create(<NotificacoesProvider rota="Dashboard"><Quantidade /></NotificacoesProvider>);
+    });
+    expect(tree.root.findByType(Text).props.children).toBe(1);
+    await act(async () => {
+      tree.update(<NotificacoesProvider rota="Notificacoes"><Quantidade /></NotificacoesProvider>);
+    });
+    expect(tree.root.findByType(Text).props.children).toBe(0);
+    expect(gravarVistas).toHaveBeenCalledWith(2, new Set(['vinculo:3:2']));
+    jest.mocked(listarSolicitacoesVinculo).mockResolvedValue([{ ...convite, versao: 4 }]);
+    await act(async () => {
+      tree.update(<NotificacoesProvider rota="Dashboard"><Quantidade /></NotificacoesProvider>);
+    });
+    expect(tree.root.findByType(Text).props.children).toBe(1);
+    await act(async () => tree.unmount());
+  });
 
   it('exibe apenas consultas futuras e abre a agenda', async () => {
     appointments.mockResolvedValue([

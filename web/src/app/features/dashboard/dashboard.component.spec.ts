@@ -8,7 +8,8 @@ import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { Agenda, ClinicoService } from '../clinico/clinico.service';
 import { NotificacoesComponent } from '../notificacoes/notificacoes.component';
-import { NotificacaoConsulta, NotificacaoResultadoExame, NotificacaoVinculo } from '../notificacoes/notificacoes.service';
+import { NotificacaoConsulta, NotificacaoRespostaVinculo, NotificacaoResultadoExame,
+  NotificacaoVinculo } from '../notificacoes/notificacoes.service';
 import { DashboardComponent } from './dashboard.component';
 
 const agendaVazia: Agenda = {
@@ -24,6 +25,7 @@ describe('Badge de notificações do nutricionista', () => {
   let usuarioId: number;
   let consultas: NotificacaoConsulta[];
   let vinculos: NotificacaoVinculo[];
+  let respostasVinculos: NotificacaoRespostaVinculo[];
   let resultados: NotificacaoResultadoExame[];
   let indisponivel: boolean;
 
@@ -31,6 +33,7 @@ describe('Badge de notificações do nutricionista', () => {
     usuarioId = 910761;
     consultas = [consulta];
     vinculos = [vinculo];
+    respostasVinculos = [];
     resultados = [];
     indisponivel = false;
     TestBed.configureTestingModule({
@@ -43,6 +46,7 @@ describe('Badge de notificações do nutricionista', () => {
         { provide: ApiService, useValue: {
           get: (rota: string) => {
             if (indisponivel) return throwError(() => ({ message: 'Notificações indisponíveis' }));
+            if (rota.endsWith('/vinculos/respostas')) return of(respostasVinculos);
             if (rota.endsWith('/vinculos')) return of(vinculos);
             return of(rota.endsWith('/exames') ? resultados : consultas);
           }
@@ -123,6 +127,35 @@ describe('Badge de notificações do nutricionista', () => {
     const painel: HTMLElement = notificacoes.nativeElement;
     expect(painel.textContent).toContain('Hemograma');
     expect(painel.querySelector('.link-resultado')?.getAttribute('href')).toBe('/pacientes/7/exames?atendimentoId=12');
+    notificacoes.destroy();
+
+    const lido = abrir(DashboardComponent);
+    expect(lido.nativeElement.querySelector('app-notification-bell .badge')).toBeNull();
+    lido.destroy();
+  }));
+
+  it('avisa no sino e na central quando o paciente aceita ou recusa um convite', fakeAsync(() => {
+    consultas = [];
+    vinculos = [];
+    respostasVinculos = [
+      { id: 10, pacienteId: 3, pacienteNome: 'Arthur Teste', tipo: 'ACEITO', criadaEm: '2026-11-30T12:00:00Z' },
+      { id: 11, pacienteId: 4, pacienteNome: 'Ana Paula', tipo: 'RECUSADO', criadaEm: '2026-11-30T13:00:00Z' }
+    ];
+
+    const inicio = abrir(DashboardComponent);
+    expect(inicio.nativeElement.querySelector('app-notification-bell .badge')?.textContent?.trim()).toBe('2');
+    inicio.destroy();
+
+    const notificacoes = abrir(NotificacoesComponent);
+    const painel: HTMLElement = notificacoes.nativeElement;
+    expect(painel.textContent).toContain('Arthur Teste aceitou seu convite de vínculo');
+    expect(painel.textContent).toContain('Ana Paula recusou seu convite de vínculo');
+    expect(painel.textContent).not.toContain('Nenhuma solicitação pendente');
+    respostasVinculos = [...respostasVinculos,
+      { id: 12, pacienteId: 5, pacienteNome: 'Carlos', tipo: 'ACEITO', criadaEm: '2026-11-30T14:00:00Z' }];
+    tick(30_000);
+    notificacoes.detectChanges();
+    expect(painel.textContent).toContain('Carlos aceitou seu convite de vínculo');
     notificacoes.destroy();
 
     const lido = abrir(DashboardComponent);
