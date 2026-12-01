@@ -6,6 +6,8 @@ import com.nutri4you.backend.exception.AcessoNegadoException;
 import com.nutri4you.backend.exception.VinculoEncerradoException;
 import com.nutri4you.backend.model.Consulta;
 import com.nutri4you.backend.model.NotificacaoConsultaPaciente;
+import com.nutri4you.backend.model.NotificacaoRespostaVinculo;
+import com.nutri4you.backend.repository.NotificacaoRespostaVinculoRepository;
 import com.nutri4you.backend.model.Nutricionista;
 import com.nutri4you.backend.model.Paciente;
 import com.nutri4you.backend.model.RelacaoClinica;
@@ -31,6 +33,7 @@ public class GestaoPacienteService {
     private final Clock clock;
     private final NotificacaoAgendaEmailService notificacoesEmail;
     private final NotificacaoConsultaPacienteService notificacoesPaciente;
+    private final NotificacaoRespostaVinculoRepository avisosVinculo;
 
     public GestaoPacienteService(
             PacienteRepository pacienteRepository,
@@ -39,7 +42,8 @@ public class GestaoPacienteService {
             NutricionistaRepository nutricionistaRepository,
             Clock clock,
             NotificacaoAgendaEmailService notificacoesEmail,
-            NotificacaoConsultaPacienteService notificacoesPaciente) {
+            NotificacaoConsultaPacienteService notificacoesPaciente,
+            NotificacaoRespostaVinculoRepository avisosVinculo) {
         this.pacienteRepository = pacienteRepository;
         this.relacaoClinicaRepository = relacaoClinicaRepository;
         this.consultaRepository = consultaRepository;
@@ -47,6 +51,7 @@ public class GestaoPacienteService {
         this.clock = clock;
         this.notificacoesEmail = notificacoesEmail;
         this.notificacoesPaciente = notificacoesPaciente;
+        this.avisosVinculo = avisosVinculo;
     }
 
     @Transactional(readOnly = true)
@@ -121,12 +126,14 @@ public class GestaoPacienteService {
     @Transactional
     public void desvincularNutricionista(Nutricionista nutricionista, Integer idPaciente) {
         encerrarVinculo(idPaciente, nutricionista.getId(),
+                NotificacaoRespostaVinculo.Destinatario.PACIENTE,
                 "Não existe relação recorrente ativa com este paciente.");
     }
 
     @Transactional
     public void desvincularPaciente(Paciente paciente, Integer idNutricionista) {
         encerrarVinculo(paciente.getId(), idNutricionista,
+                NotificacaoRespostaVinculo.Destinatario.NUTRICIONISTA,
                 "Não existe relação recorrente ativa com este nutricionista.");
     }
 
@@ -159,7 +166,8 @@ public class GestaoPacienteService {
         }
     }
 
-    private void encerrarVinculo(Integer pacienteId, Integer nutricionistaId, String mensagemSemVinculo) {
+    private void encerrarVinculo(Integer pacienteId, Integer nutricionistaId,
+                               NotificacaoRespostaVinculo.Destinatario destinatario, String mensagemSemVinculo) {
         Nutricionista nutricionista = nutricionistaRepository.findByIdForUpdate(nutricionistaId)
                 .orElseThrow(() -> new IllegalArgumentException(mensagemSemVinculo));
         pacienteRepository.findByIdForUpdate(pacienteId).orElseThrow(PacienteNaoEncontradoException::new);
@@ -172,6 +180,9 @@ public class GestaoPacienteService {
         canceladas.forEach(Consulta::cancelar);
         relacao.encerrar();
         consultaRepository.flush();
+        relacaoClinicaRepository.flush();
+        avisosVinculo.save(new NotificacaoRespostaVinculo(relacao,
+                NotificacaoRespostaVinculo.Tipo.ENCERRADO, clock.instant(), destinatario));
         canceladas.stream()
                 .filter(consulta -> !consulta.getDataHora().isBefore(agora) || consulta.getIniciadaEm() != null)
                 .forEach(consulta -> notificacoesPaciente.registrar(consulta, NotificacaoConsultaPaciente.Tipo.CANCELADA));

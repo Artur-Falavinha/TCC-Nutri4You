@@ -67,5 +67,5 @@
 
 @if (pacienteParaConfirmar; as paciente) {
   <app-relacao-paciente-modal [paciente]="paciente" acao="vincular"
-    (fechar)="pacienteParaConfirmar = null" (concluido)="vinculado.emit()" />
+    (fechar)="pacienteParaConfirmar = null" (concluido)="vinculado.emit($event)" />
 }

@@ -121,6 +121,12 @@ export function NotificationsScreen({ navigation }: Props) {
 }
 
 function CartaoAviso({ aviso, navigation }: { aviso: AvisoPaciente; navigation: Props['navigation'] }) {
+  if ('nutricionistaNome' in aviso) {
+    return <CartaoNotificacao tipo={`VINCULO_${aviso.tipo}`}
+      data={formatarDataCivil(dataIsoDaClinica(new Date(aviso.criadaEm)))}
+      detalhe={aviso.nutricionistaNome} destino="Dados pessoais"
+      onAbrir={() => navigation.navigate('DadosPessoais')} />;
+  }
   if ('exameNome' in aviso) {
     return (
       <CartaoNotificacao tipo={aviso.tipo} data={formatarDataCivil(dataIsoDaClinica(new Date(aviso.criadaEm)))}
@@ -140,6 +146,18 @@ function CartaoAviso({ aviso, navigation }: { aviso: AvisoPaciente; navigation: 
 }
 
 const apresentacoes = {
+  VINCULO_ACEITO: {
+    titulo: 'Solicitação de vínculo aceita', icone: 'user-check', cor: colors.brandDark,
+    fundo: colors.confirmedBackground, detalhe: ''
+  },
+  VINCULO_RECUSADO: {
+    titulo: 'Solicitação de vínculo recusada', icone: 'user-x', cor: colors.dangerText,
+    fundo: colors.dangerButtonBackground, detalhe: ''
+  },
+  VINCULO_ENCERRADO: {
+    titulo: 'Vínculo encerrado pelo nutricionista', icone: 'user-x', cor: colors.dangerText,
+    fundo: colors.dangerButtonBackground, detalhe: ''
+  },
   SOLICITADO: {
     titulo: 'Novo exame solicitado', icone: 'clipboard', cor: colors.brandDark,
     fundo: colors.confirmedBackground, detalhe: ''
@@ -204,7 +222,7 @@ type CartaoProps = {
   tipo: keyof typeof apresentacoes;
   data: string;
   detalhe?: string;
-  destino?: 'Agenda' | 'Dieta' | 'Exames';
+  destino?: 'Agenda' | 'Dieta' | 'Exames' | 'Dados pessoais';
   onAbrir: () => void;
 };
 

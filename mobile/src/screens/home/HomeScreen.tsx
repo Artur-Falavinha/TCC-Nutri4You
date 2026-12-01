@@ -1,9 +1,9 @@
 import { DialogoConfirmacao } from '../../components/feedback/DialogoConfirmacao';
 import { toast } from '../../components/feedback/toast';
 import { Feather } from '@expo/vector-icons';
-import { CommonActions } from '@react-navigation/native';
+import { CommonActions, useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -27,6 +27,8 @@ import {
   carregarPerfil,
   desvincularNutricionista,
   listarNutricionistas,
+  listarSolicitacoesVinculo,
+  SolicitacaoVinculo,
   NutricionistaVinculo
 } from '../../core/perfil/perfil.service';
 import { dataNascimentoParaIso, formatarDataCivil, formatDateDisplay } from '../../core/utils/date-mask.util';
@@ -62,16 +64,33 @@ export function HomeScreen({ navigation }: Props) {
   const [vinculos, setVinculos] = useState<NutricionistaVinculo[]>([]);
   const [pendente, setPendente] = useState<NutricionistaVinculo | null>(null);
   const [menuVisible, setMenuVisible] = useState(false);
+  const [convites, setConvites] = useState<SolicitacaoVinculo[]>([]);
+  const revisaoVinculos = useRef(0);
+  const atualizarVinculos = useCallback(async () => {
+    const revisao = ++revisaoVinculos.current;
+    try {
+      const [nutricionistas, solicitacoes] = await Promise.all([listarNutricionistas(), listarSolicitacoesVinculo()]);
+      if (revisao !== revisaoVinculos.current) return;
+      setVinculos(nutricionistas ?? []);
+      setConvites(solicitacoes ?? []);
+    } catch (falha) {
+      if (revisao === revisaoVinculos.current) setErro(mensagemErro(falha, 'Não foi possível atualizar seus vínculos.'));
+    }
+  }, []);
+
+  useFocusEffect(useCallback(() => {
+    void atualizarVinculos();
+    return () => { revisaoVinculos.current++; };
+  }, [atualizarVinculos]));
 
   useEffect(() => {
-    void Promise.all([carregarPerfil(), listarNutricionistas()])
-      .then(([perfil, nutricionistas]) => {
+    void carregarPerfil()
+      .then((perfil) => {
         setNome(perfil.nome ?? '');
         setEmail(perfil.email ?? '');
         setTelefone(formatPhoneDisplay(perfil.telefone ?? ''));
         setSexo(perfil.sexo ?? '');
         setDataNascimento(formatarDataCivil(perfil.dataNascimento));
-        setVinculos(nutricionistas ?? []);
       })
       .catch((falha: unknown) => {
         setErro(mensagemErro(falha, 'Não foi possível carregar seus dados.'));
@@ -275,6 +294,8 @@ export function HomeScreen({ navigation }: Props) {
 
           {!carregando && (
             <SolicitacoesVinculo
+              pedidos={convites}
+              onDecidido={atualizarVinculos}
               onAceito={(novoVinculo) => setVinculos((atuais) => [
                 ...atuais.filter((vinculo) => vinculo.id !== novoVinculo.id),
                 novoVinculo

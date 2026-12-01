@@ -2,6 +2,7 @@ package com.nutri4you.backend.service;
 
 import com.nutri4you.backend.dto.NutricionistaVinculoDTO;
 import com.nutri4you.backend.dto.NotificacaoRespostaVinculoDTO;
+import com.nutri4you.backend.dto.NotificacaoVinculoPacienteDTO;
 import com.nutri4you.backend.dto.SolicitacaoVinculoDTO;
 import com.nutri4you.backend.exception.AcessoNegadoException;
 import com.nutri4you.backend.model.Paciente;
@@ -82,6 +83,11 @@ public class SolicitacaoVinculoService {
         return notificacoesRespostas.listarParaNutricionista(nutricionista.getId(), PageRequest.of(0, 50));
     }
 
+    @Transactional(readOnly = true)
+    public List<NotificacaoVinculoPacienteDTO> listarRespostasPaciente(Paciente paciente) {
+        return notificacoesRespostas.listarParaPaciente(paciente.getId(), PageRequest.of(0, 50));
+    }
+
     @Transactional
     public void decidirComoNutricionista(Nutricionista nutricionista, Integer id, Long versao, Boolean aceitar) {
         var relacao = relacoes.findByIdAndNutricionista_Id(id, nutricionista.getId())
@@ -89,6 +95,9 @@ public class SolicitacaoVinculoService {
                 .orElseThrow(() -> new AcessoNegadoException("Solicitação indisponível para este nutricionista."));
         bloquearPaciente(relacao.getPaciente().getId());
         decidir(relacao, versao, aceitar);
+        notificacoesRespostas.save(new NotificacaoRespostaVinculo(relacao,
+                aceitar ? NotificacaoRespostaVinculo.Tipo.ACEITO : NotificacaoRespostaVinculo.Tipo.RECUSADO,
+                clock.instant(), NotificacaoRespostaVinculo.Destinatario.PACIENTE));
     }
 
     @Transactional(readOnly = true)

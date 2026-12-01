@@ -87,17 +87,21 @@
 
   @if (!carregando && respostasVinculos.length) {
     <section class="respostas" aria-labelledby="respostas-vinculos-titulo">
-      <h2 id="respostas-vinculos-titulo">Respostas aos convites de vínculo</h2>
+      <h2 id="respostas-vinculos-titulo">Atualizações de vínculo</h2>
       <ul>
         @for (item of respostasVinculos; track item.id) {
           <li>
             <div class="card__cabecalho">
               <div class="identificacao">
                 <div class="icone" aria-hidden="true">
-                  <i class="ph" [class.ph-link]="item.tipo === 'ACEITO'" [class.ph-link-break]="item.tipo === 'RECUSADO'"></i>
+                  <i class="ph" [class.ph-link]="item.tipo === 'ACEITO'" [class.ph-link-break]="item.tipo !== 'ACEITO'"></i>
                 </div>
                 <div class="conteudo">
-                  <h3>{{ item.pacienteNome }} {{ item.tipo === 'ACEITO' ? 'aceitou' : 'recusou' }} seu convite de vínculo</h3>
+                  @if (item.tipo === 'ENCERRADO') {
+                    <h3>{{ item.pacienteNome }} encerrou o vínculo</h3>
+                  } @else {
+                    <h3>{{ item.pacienteNome }} {{ item.tipo === 'ACEITO' ? 'aceitou' : 'recusou' }} seu convite de vínculo</h3>
+                  }
                   <time [attr.datetime]="item.criadaEm">{{ item.criadaEm | date:'dd/MM/yyyy HH:mm' }}</time>
                 </div>
               </div>

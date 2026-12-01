@@ -33,15 +33,15 @@ export class PacientesService {
     return this.api.getBlob(`/gestao-pacientes/${id}/foto`);
   }
 
-  vincularPaciente(id: number): Observable<void> {
+  vincularPaciente(id: number): Observable<string> {
     return this.api
-      .post<unknown>(`/gestao-pacientes/${id}/vincular`, {})
-      .pipe(map(() => undefined));
+      .post<{ mensagem: string }>(`/gestao-pacientes/${id}/vincular`, {})
+      .pipe(map(resposta => resposta.mensagem));
   }
 
-  desvincularPaciente(id: number): Observable<void> {
+  desvincularPaciente(id: number): Observable<string> {
     return this.api
-      .delete<unknown>(`/gestao-pacientes/${id}/relacao`)
-      .pipe(map(() => undefined));
+      .delete<{ mensagem: string }>(`/gestao-pacientes/${id}/relacao`)
+      .pipe(map(resposta => resposta.mensagem));
   }
 }

@@ -7,7 +7,7 @@ import { carregarPerfil, decidirSolicitacaoVinculo, listarSolicitacoesVinculo } 
 import { DialogoConfirmacao } from '../../../components/feedback/DialogoConfirmacao';
 import { gravarVistas, lerVistas } from '../../../features/notificacoes/leitura-storage';
 import { NotificacoesProvider, useNotificacoes } from '../../../features/notificacoes/NotificacoesProvider';
-import { listarAvisosConsulta, listarAvisosExames, listarAvisosPlanos } from '../../../features/notificacoes/notificacoes.service';
+import { listarAvisosConsulta, listarAvisosExames, listarAvisosPlanos, listarAvisosVinculos } from '../../../features/notificacoes/notificacoes.service';
 
 import { listAppointments } from '../../../features/appointments/appointments.service';
 import { NotificationsScreen } from '../NotificationsScreen';
@@ -23,6 +23,7 @@ jest.mock('../../../features/notificacoes/notificacoes.service', () => ({
   ...jest.requireActual('../../../features/notificacoes/notificacoes.service'),
   listarAvisosConsulta: jest.fn(),
   listarAvisosExames: jest.fn(),
+  listarAvisosVinculos: jest.fn().mockResolvedValue([]),
   listarAvisosPlanos: jest.fn()
 }));
 jest.mock('../../../components/layout/AppHeader', () => ({
@@ -57,6 +58,7 @@ async function renderScreen() {
 describe('NotificationsScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.mocked(listarAvisosVinculos).mockResolvedValue([]);
     jest.mocked(getToken).mockResolvedValue('sessao-teste');
     jest.mocked(carregarPerfil).mockResolvedValue({
       id: 2, nome: 'Paciente Teste', email: 'paciente@example.test',
@@ -67,6 +69,26 @@ describe('NotificationsScreen', () => {
     jest.mocked(listarAvisosExames).mockResolvedValue([]);
     jest.mocked(listarAvisosPlanos).mockResolvedValue([]);
     jest.mocked(listarSolicitacoesVinculo).mockResolvedValue([]);
+  });
+
+  it.each([
+    ['ACEITO', 'Solicitação de vínculo aceita'],
+    ['RECUSADO', 'Solicitação de vínculo recusada'],
+    ['ENCERRADO', 'Vínculo encerrado pelo nutricionista']
+  ] as const)('mostra aviso de vínculo %s e abre dados pessoais', async (tipo, titulo) => {
+    jest.mocked(listarAvisosVinculos).mockResolvedValue([
+      {id: 91,nutricionistaId: 4,nutricionistaNome:'Nutri do vínculo',tipo,criadaEm:'2026-12-01T15:00:00Z'}
+    ]);
+    const tree = await renderScreen();
+    const textos = tree.root.findAllByType(Text).map(item => item.props.children);
+    expect(textos).toContain(titulo);
+    expect(textos).toContain('Nutri do vínculo');
+    const botao = tree.root.findAllByProps({accessibilityRole:'button'})
+      .find(item=>item.props.accessibilityLabel?.startsWith(titulo))!;
+    await act(async()=>botao.props.onPress());
+    expect(navigation.navigate).toHaveBeenCalledWith('DadosPessoais');
+    expect(gravarVistas).toHaveBeenCalledWith(2, expect.objectContaining({size:1}));
+    await act(async()=>tree.unmount());
   });
   afterEach(() => jest.restoreAllMocks());
 

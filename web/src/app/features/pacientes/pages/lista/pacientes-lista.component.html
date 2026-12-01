@@ -1,7 +1,7 @@
 @if (modalAberto) {
   <app-novo-paciente-modal
     (fechar)="fecharModal()"
-    (vinculado)="onPacienteVinculado()"
+    (vinculado)="onPacienteVinculado($event)"
   />
 }
 
@@ -10,7 +10,7 @@
     [paciente]="pacienteSelecionado"
     [acao]="acaoRelacao"
     (fechar)="fecharModalRelacao()"
-    (concluido)="onRelacaoAlterada()"
+    (concluido)="onRelacaoAlterada($event)"
   />
 }
 

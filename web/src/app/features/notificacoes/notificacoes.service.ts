@@ -21,7 +21,7 @@ export interface NotificacaoRespostaVinculo {
   id: number;
   pacienteId: number;
   pacienteNome: string;
-  tipo: 'ACEITO' | 'RECUSADO';
+  tipo: 'ACEITO' | 'RECUSADO' | 'ENCERRADO';
   criadaEm: string;
 }
 

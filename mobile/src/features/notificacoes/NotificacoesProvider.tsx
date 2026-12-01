@@ -8,7 +8,7 @@ import type { Appointment } from '../appointments/appointments.models';
 import { listAppointments } from '../appointments/appointments.service';
 import { chaveLembrete, selecionarLembretes } from './lembretes';
 import { gravarVistas, lerVistas } from './leitura-storage';
-import { chaveAviso, listarAvisosConsulta, listarAvisosExames, listarAvisosPlanos, type AvisoPaciente } from './notificacoes.service';
+import { chaveAviso, listarAvisosConsulta, listarAvisosExames, listarAvisosPlanos, listarAvisosVinculos, type AvisoPaciente } from './notificacoes.service';
 
 interface Sessao {
   token: string;
@@ -79,11 +79,11 @@ export function NotificacoesProvider({ children, rota }: PropsWithChildren<{ rot
         sessaoAtual.current = sessao;
       }
 
-      const [consultas, avisosConsultas, avisosPlanos, avisosExames, solicitacoesVinculo] = await Promise.all([
-        listAppointments(), listarAvisosConsulta(), listarAvisosPlanos(), listarAvisosExames(), listarSolicitacoesVinculo()
+      const [consultas, avisosConsultas, avisosPlanos, avisosExames, avisosVinculos, solicitacoesVinculo] = await Promise.all([
+        listAppointments(), listarAvisosConsulta(), listarAvisosPlanos(), listarAvisosExames(), listarAvisosVinculos(), listarSolicitacoesVinculo()
       ]);
       if (!vigente()) return;
-      const avisos = [...avisosConsultas, ...avisosPlanos, ...avisosExames]
+      const avisos = [...avisosConsultas, ...avisosPlanos, ...avisosExames, ...avisosVinculos]
         .sort((a, b) => Date.parse(b.criadaEm) - Date.parse(a.criadaEm))
         .slice(0, 50);
       const statusNotificados = new Set(avisosConsultas.map(({ consultaId, tipo }) =>

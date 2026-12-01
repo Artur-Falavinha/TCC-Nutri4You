@@ -1,6 +1,7 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { Switch, Text } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 
 import { toast } from '../../../components/feedback/toast';
 import {
@@ -11,6 +12,11 @@ import {
   salvarLembretesConsulta
 } from '../../../core/perfil/perfil.service';
 import { HomeScreen } from '../HomeScreen';
+
+jest.mock('@react-navigation/native', () => ({
+  CommonActions: { reset: jest.fn() },
+  useFocusEffect: jest.fn((callback) => jest.requireActual('react').useEffect(callback, [callback]))
+}));
 
 jest.mock('../../../core/perfil/perfil.service', () => ({
   atualizarPerfil: jest.fn(),
@@ -43,6 +49,22 @@ describe('HomeScreen', () => {
     (listarNutricionistas as jest.Mock).mockResolvedValue([]);
     (atualizarPerfil as jest.Mock).mockResolvedValue({ nome: 'Paciente Atualizado' });
     jest.mocked(carregarLembretesConsulta).mockResolvedValue({ ativa: true });
+  });
+
+  it('atualiza o vínculo ao retornar após aceite em outra tela sem apagar o formulário', async () => {
+    let tree!: renderer.ReactTestRenderer;
+    await act(async () => {
+      tree = renderer.create(<HomeScreen navigation={{navigate:jest.fn()} as never}
+        route={{key:'DadosPessoais',name:'DadosPessoais',params:undefined}} />);
+    });
+    await act(async () => tree.root.findByProps({accessibilityLabel:'Nome'}).props.onChangeText('Edição não salva'));
+    jest.mocked(listarNutricionistas).mockResolvedValue([{id:99,nome:'Nutri revinculado',email:'teste@example.invalid'}]);
+    const foco = jest.mocked(useFocusEffect).mock.calls.at(-1)?.[0];
+    expect(foco).toBeDefined();
+    await act(async () => { foco!(); });
+    expect(JSON.stringify(tree.toJSON())).toContain('Nutri revinculado');
+    expect(tree.root.findByProps({accessibilityLabel:'Nome'}).props.value).toBe('Edição não salva');
+    await act(async () => tree.unmount());
   });
 
   it('desativa os lembretes e mantém a preferência quando uma tentativa de reativar falha', async () => {

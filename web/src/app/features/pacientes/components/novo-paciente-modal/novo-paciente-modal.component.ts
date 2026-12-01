@@ -27,7 +27,7 @@ import { RelacaoPacienteModalComponent } from '../relacao-paciente-modal/relacao
 })
 export class NovoPacienteModalComponent {
   @Output() fechar = new EventEmitter<void>();
-  @Output() vinculado = new EventEmitter<void>();
+  @Output() vinculado = new EventEmitter<string>();
 
   private readonly fb = inject(FormBuilder);
   private readonly pacientesService = inject(PacientesService);
