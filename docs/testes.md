@@ -1,0 +1,60 @@
+# Testes e verificações
+
+## Backend
+
+Os testes automatizados usam H2 isolado e não devem apontar para o banco da apresentação.
+
+Com JDK 21, execute na pasta `backend`:
+
+```bash
+./mvnw -B test
+```
+
+No Windows, também é possível executar `scripts/run-backend-tests.ps1` a partir da raiz.
+
+Se usar o contêiner de desenvolvimento já iniciado, remova somente do processo de teste as variáveis de conexão herdadas:
+
+```bash
+docker compose exec -T backend env -u SPRING_DATASOURCE_URL -u SPRING_DATASOURCE_USERNAME -u SPRING_DATASOURCE_PASSWORD -u SPRING_JPA_HIBERNATE_DDL_AUTO -u SPRING_PROFILES_ACTIVE -u EMAIL_PROVIDER ./mvnw -B test
+```
+
+As migrações precisam também ser verificadas em PostgreSQL: H2 não reproduz todas as restrições e particularidades do banco. A CI executa essa verificação conforme [.github/workflows/ci.yml](../.github/workflows/ci.yml).
+
+## Portal
+
+Na pasta `web`, com Chrome ou Chromium instalado:
+
+```bash
+npm ci
+npm run lint
+npm run build
+npm test -- --watch=false --browsers=ChromeHeadless
+```
+
+Se o navegador não for localizado automaticamente, configure `CHROME_BIN` com o caminho do executável.
+
+## Aplicativo
+
+Na pasta `mobile`:
+
+```bash
+npm ci
+npm run lint
+npm run typecheck
+npm test -- --runInBand
+```
+
+## Ensaio da apresentação
+
+Verifique também com as interfaces abertas:
+
+1. Cadastro, confirmação de e-mail, aceite dos termos e login.
+2. Solicitação de vínculo ou primeira consulta, com acesso bloqueado antes do aceite.
+3. Configuração da agenda e confirmação, reagendamento ou cancelamento.
+4. Registro de anamnese, medidas e conclusão da consulta.
+5. Publicação da dieta, consulta no aplicativo, compras, consumo e água.
+6. Solicitação de exame, envio do resultado e parecer.
+7. Encerramento, recebimento do aviso e novo vínculo com o mesmo profissional.
+8. Google Agenda apenas em consulta confirmada, futura e não iniciada.
+
+Testes automatizados e exportação do pacote não comprovam funcionamento no aparelho físico, conexão Wi-Fi, permissões do Android ou entrega SMTP. Esses pontos devem ser exercitados no ambiente da apresentação.

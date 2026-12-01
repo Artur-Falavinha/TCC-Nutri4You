@@ -4,7 +4,3 @@ config:
   MD036: false
   MD040: false
   MD060: false
-
-ignores:
-  - "TCC antigo de exemplo/**"
-  - "Outras Documentações/**"
