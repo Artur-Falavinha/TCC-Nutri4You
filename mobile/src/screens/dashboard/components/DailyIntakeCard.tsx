@@ -1,4 +1,5 @@
 import { Feather } from '@expo/vector-icons';
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
@@ -6,13 +7,17 @@ import DietIcon from '../../../assets/appointments/nav-diet.svg';
 import { useAppAlert } from '../../../components/feedback/AppAlertProvider';
 import { SectionCardHeader, sectionCardStyles } from '../../../components/layout/SectionCardHeader';
 import { colors, fontFamily, radius, spacing } from '../../../theme/tokens';
+import { dataIsoDaClinica, formatarDataCivil } from '../../../core/utils/date-mask.util';
 
-type MedidaConsumo = { consumido: number | null; prescrito: number | null; meta: number | null };
+type MedidaConsumo = { consumido: number | null; prescrito: number | null; meta?: number | null };
 
 type Props = {
+  data?: string;
   calorias: MedidaConsumo;
   proteinas: MedidaConsumo;
   carboidratos: MedidaConsumo;
+  gorduras?: MedidaConsumo;
+  fibras?: MedidaConsumo;
 };
 
 const TAMANHO_ANEL = 80;
@@ -20,7 +25,8 @@ const ESPESSURA_ANEL = 6;
 const CENTRO_ANEL = TAMANHO_ANEL / 2;
 const RAIO_ANEL = (TAMANHO_ANEL - ESPESSURA_ANEL) / 2;
 const CIRCUNFERENCIA_ANEL = 2 * Math.PI * RAIO_ANEL;
-const EXPLICACAO_CONSUMO = 'O percentual representa o consumo das refeições previstas para hoje. Os totais prescritos podem variar em relação às metas nutricionais definidas pelo nutricionista.';
+const EXPLICACAO_CONSUMO = 'O percentual compara o valor atingido nas refeições marcadas como consumidas com o total prescrito para a data selecionada. Use as setas para consultar proteínas, carboidratos, gorduras e fibras.';
+const MEDIDA_INDISPONIVEL: MedidaConsumo = { consumido: null, prescrito: null };
 
 function percentualCumprido({ consumido, prescrito }: MedidaConsumo): number | null {
   if (consumido == null || prescrito == null || !Number.isFinite(consumido)
@@ -43,10 +49,15 @@ function quantidade(valor: number | null, unidade = ''): string {
     : valor.toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + (unidade ? ` ${unidade}` : '');
 }
 
-export function DailyIntakeCard({ calorias, proteinas, carboidratos }: Props) {
+export function DailyIntakeCard({ calorias, proteinas, carboidratos, gorduras = MEDIDA_INDISPONIVEL, fibras = MEDIDA_INDISPONIVEL, data = dataIsoDaClinica() }: Props) {
   const { showAlert } = useAppAlert();
+  const [pagina, setPagina] = useState(0);
   const percentual = percentualCumprido(calorias);
   const progressoCalorias = (percentual ?? 0) / 100;
+  const nutrientes = [
+    [{ rotulo: 'Proteínas', medida: proteinas }, { rotulo: 'Carboidratos', medida: carboidratos }],
+    [{ rotulo: 'Gorduras', medida: gorduras }, { rotulo: 'Fibras', medida: fibras }]
+  ];
 
   return (
     <View style={sectionCardStyles.superficie} testID="dashboard-consumo-card">
@@ -62,14 +73,15 @@ export function DailyIntakeCard({ calorias, proteinas, carboidratos }: Props) {
         </Pressable>
       </View>
 
+      <Text style={styles.referenciaMacro}>Data: {formatarDataCivil(data)}</Text>
+
       <View style={styles.resumo}>
         <View style={styles.calorias}>
           <Text style={styles.valorCalorias}>
-            {quantidade(calorias.consumido)}
-            {calorias.consumido !== null && <Text style={styles.unidade}> kcal</Text>}
+            Calorias
           </Text>
-          <Text style={styles.meta}>Prescrito hoje: {quantidade(calorias.prescrito, 'kcal')}</Text>
-          <Text style={styles.meta}>Meta: {quantidade(calorias.meta, 'kcal')}</Text>
+          <Text style={styles.meta}>Prescrito: {quantidade(calorias.prescrito, 'kcal')}</Text>
+          <Text style={styles.atingido}>Atingido: <Text style={styles.gramas}>{quantidade(calorias.consumido, 'kcal')}</Text></Text>
         </View>
 
         <View style={styles.anel}>
@@ -108,15 +120,40 @@ export function DailyIntakeCard({ calorias, proteinas, carboidratos }: Props) {
         </View>
       </View>
 
+      <View style={styles.navegacaoMacros}>
+        <Text style={styles.nomeMacro}>Nutrientes</Text>
+        <View style={styles.setasMacros}>
+          <Text style={styles.referenciaMacro} accessibilityLiveRegion="polite" aria-live="polite">{pagina + 1} de {nutrientes.length}</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Ver nutrientes anteriores"
+            disabled={pagina === 0}
+            accessibilityState={{ disabled: pagina === 0 }}
+            onPress={() => setPagina(atual => Math.max(0, atual - 1))}
+            style={({ pressed }) => [styles.setaMacro, pagina === 0 && styles.setaDesabilitada, pressed && styles.setaPressionada]}
+          >
+            <Feather name="chevron-left" size={22} color={colors.brandDark} aria-hidden />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Ver próximos nutrientes"
+            disabled={pagina === nutrientes.length - 1}
+            accessibilityState={{ disabled: pagina === nutrientes.length - 1 }}
+            onPress={() => setPagina(atual => Math.min(nutrientes.length - 1, atual + 1))}
+            style={({ pressed }) => [styles.setaMacro, pagina === nutrientes.length - 1 && styles.setaDesabilitada, pressed && styles.setaPressionada]}
+          >
+            <Feather name="chevron-right" size={22} color={colors.brandDark} aria-hidden />
+          </Pressable>
+        </View>
+      </View>
       <View style={styles.macros}>
-        <MacroConsumo rotulo="Proteínas" medida={proteinas} />
-        <MacroConsumo rotulo="Carboidratos" medida={carboidratos} />
+        {nutrientes[pagina].map(({ rotulo, medida }) => <MacroConsumo key={rotulo} rotulo={rotulo} medida={medida} />)}
       </View>
     </View>
   );
 }
 
-function MacroConsumo({ rotulo, medida }: { rotulo: 'Proteínas' | 'Carboidratos'; medida: MedidaConsumo }) {
+function MacroConsumo({ rotulo, medida }: { rotulo: string; medida: MedidaConsumo }) {
   const percentual = percentualCumprido(medida);
   return (
     <View style={styles.macro}>
@@ -124,18 +161,15 @@ function MacroConsumo({ rotulo, medida }: { rotulo: 'Proteínas' | 'Carboidratos
         <View aria-hidden>
           {rotulo === 'Proteínas'
             ? <DietIcon color={colors.brandDark} width={14} height={14} />
-            : <Feather name="zap" size={14} color={colors.brandDark} />}
+            : <Feather name={rotulo === 'Gorduras' ? 'droplet' : rotulo === 'Fibras' ? 'feather' : 'zap'} size={14} color={colors.brandDark} />}
         </View>
         <Text style={styles.nomeMacro}>{rotulo}</Text>
-      </View>
-      <View style={styles.valoresMacro}>
-        <Text style={styles.gramas}>{quantidade(medida.consumido, 'g')}</Text>
         <Text style={styles.percentualMacro} accessibilityLabel={rotuloCumprimento(rotulo.toLowerCase(), percentual)}>
           {textoPercentual(percentual)}
         </Text>
       </View>
-      <Text style={styles.referenciaMacro}>Prescrito hoje: {quantidade(medida.prescrito, 'g')}</Text>
-      <Text style={styles.referenciaMacro}>Meta: {quantidade(medida.meta, 'g')}</Text>
+      <Text style={styles.referenciaMacro}>Prescrito: {quantidade(medida.prescrito, 'g')}</Text>
+      <Text style={styles.atingido}>Atingido: <Text style={styles.gramas}>{quantidade(medida.consumido, 'g')}</Text></Text>
       <View style={styles.trilho} aria-hidden>
         {percentual !== null && <View style={[styles.barra, { width: `${percentual}%` }]} />}
       </View>
@@ -157,9 +191,9 @@ const styles = StyleSheet.create({
   },
   calorias: { flex: 1, minWidth: 0, gap: spacing.xxs },
   valorCalorias: {
-    color: colors.brandDeep, fontFamily: fontFamily.extrabold, fontSize: 32, fontVariant: ['tabular-nums']
+    color: colors.brandDeep, fontFamily: fontFamily.extrabold, fontSize: 18
   },
-  unidade: { color: colors.brandDeep, fontFamily: fontFamily.semibold, fontSize: 14 },
+  atingido: { color: colors.brandDeep, fontFamily: fontFamily.semibold, fontSize: 12, lineHeight: 25 },
   meta: { color: colors.brandDeep, fontFamily: fontFamily.semibold, fontSize: 13, lineHeight: 19 },
   anel: { width: TAMANHO_ANEL, height: TAMANHO_ANEL },
   centroAnel: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
@@ -167,6 +201,11 @@ const styles = StyleSheet.create({
     color: colors.brandDeep, fontFamily: fontFamily.extrabold, fontSize: 16, fontVariant: ['tabular-nums']
   },
   macros: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  navegacaoMacros: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.xs },
+  setasMacros: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: spacing.xxs },
+  setaMacro: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, backgroundColor: colors.pageAlt },
+  setaDesabilitada: { opacity: 0.35 },
+  setaPressionada: { backgroundColor: colors.brandSoft },
   macro: {
     flexBasis: 108,
     flexGrow: 1,
@@ -178,9 +217,6 @@ const styles = StyleSheet.create({
   },
   rotuloMacro: { flexDirection: 'row', alignItems: 'center', gap: spacing.xxs },
   nomeMacro: { flexShrink: 1, color: colors.text, fontFamily: fontFamily.semibold, fontSize: 13 },
-  valoresMacro: {
-    flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.xxs
-  },
   gramas: { color: colors.text, fontFamily: fontFamily.extrabold, fontSize: 17, fontVariant: ['tabular-nums'] },
   percentualMacro: {
     color: colors.textSecondary, fontFamily: fontFamily.bold, fontSize: 13, fontVariant: ['tabular-nums']

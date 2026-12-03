@@ -29,8 +29,6 @@ import { dataIsoDaClinica, formatDateFromDate } from '../../core/utils/date-mask
 import {
   formatDate,
   formatGrams,
-  formatNutrient,
-  formatNutrientAmount,
   formatTime,
   nutrientEntries
 } from '../../features/dieta/dieta.formatters';
@@ -39,6 +37,7 @@ import { addWater, getActiveMealPlan, getHydrationProgress } from '../../feature
 import { RootStackParamList } from '../../navigation/types';
 import { colors, fontFamily, radius, shadows, spacing } from '../../theme/tokens';
 import { NutrientSummaryCard } from './components/NutrientSummaryCard';
+import { ExpandableDetails } from './components/ExpandableDetails';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Dieta'>;
 
@@ -150,37 +149,66 @@ function PrescribedFood({ item, itemKey, onOpenSubstitutes }: PrescribedFoodProp
 
   return (
     <View style={styles.foodItem} testID={`meal-food-${itemKey}`}>
-      <FoodPortion food={item} />
-      <View style={styles.foodActions}>
+      <Pressable
+        style={({ pressed }) => [styles.foodDetailsBtn, pressed && styles.pressed]}
+        onPress={() => setExpanded(current => !current)}
+        accessibilityRole="button"
+        accessibilityLabel={`Informações nutricionais de ${item.alimento.nome}`}
+        accessibilityState={{ expanded }}
+        aria-expanded={expanded}
+        aria-controls={expanded ? nutritionId : undefined}
+      >
+        <View style={styles.foodPortion}><FoodPortion food={item} /></View>
+        <Feather name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color={colors.brandDeep} aria-hidden />
+      </Pressable>
+      <ExpandableDetails expanded={expanded} nativeID={nutritionId}>
+        <FoodNutrition nutrients={item.nutrientes} />
+      </ExpandableDetails>
+      {item.substitutos?.length ? (
         <Pressable
-          style={({ pressed }) => [styles.foodActionBtn, pressed && styles.pressed]}
-          onPress={() => setExpanded(current => !current)}
+          style={({ pressed }) => [styles.swapActionBtn, pressed && styles.pressed]}
+          onPress={onOpenSubstitutes}
           accessibilityRole="button"
-          accessibilityLabel={`Informações nutricionais de ${item.alimento.nome}`}
-          accessibilityState={{ expanded }}
-          aria-expanded={expanded}
-          aria-controls={expanded ? nutritionId : undefined}
+          accessibilityLabel={`Ver substitutos de ${item.alimento.nome}`}
+          testID={`meal-swap-button-${itemKey}`}
         >
-          <Text style={styles.foodActionText}>{expanded ? '− Informações' : '+ Informações'}</Text>
+          <View style={styles.swapActionContent}>
+            <Feather name="repeat" size={14} color={colors.brandDeep} aria-hidden />
+            <Text style={styles.swapActionText}>Ver substitutos</Text>
+          </View>
         </Pressable>
-        {item.substitutos?.length ? (
-          <Pressable
-            style={({ pressed }) => [styles.foodActionBtn, styles.swapActionBtn, pressed && styles.pressed]}
-            onPress={onOpenSubstitutes}
-            accessibilityRole="button"
-            accessibilityLabel={`Ver substitutos de ${item.alimento.nome}`}
-            testID={`meal-swap-button-${itemKey}`}
-          >
-            <Feather name="repeat" size={16} color={colors.brandDeep} aria-hidden />
-            <Text style={styles.foodActionText}>Ver substitutos</Text>
-          </Pressable>
-        ) : null}
-      </View>
-      {expanded ? (
-        <View nativeID={nutritionId}>
-          <FoodNutrition nutrients={item.nutrientes} />
-        </View>
       ) : null}
+    </View>
+  );
+}
+
+function MealNutrition({ meal }: { meal: Meal }) {
+  const [expanded, setExpanded] = useState(false);
+  const nutritionId = `meal-nutrition-${meal.id}`;
+  const summary = [
+    `${Math.round(meal.totais.kcal)} kcal`,
+    `${Math.round(meal.totais.proteinas)} g proteínas`,
+    `${Math.round(meal.totais.carboidratos)} g carboidratos`,
+    `${Math.round(meal.totais.gorduras)} g gorduras`
+  ].join(' · ');
+  return (
+    <View style={styles.mealNutrition}>
+      <Text style={styles.mealNutritionSummary}>{summary}</Text>
+      <Pressable
+        style={({ pressed }) => [styles.nutritionDetailsBtn, pressed && styles.pressed]}
+        onPress={() => setExpanded(current => !current)}
+        accessibilityRole="button"
+        accessibilityLabel={`Detalhes nutricionais de ${meal.nome}`}
+        accessibilityState={{ expanded }}
+        aria-expanded={expanded}
+        aria-controls={expanded ? nutritionId : undefined}
+      >
+        <Text style={styles.nutritionDetailsText}>Detalhes nutricionais</Text>
+        <Feather name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={colors.brandDeep} aria-hidden />
+      </Pressable>
+      <ExpandableDetails expanded={expanded} nativeID={nutritionId}>
+        <FoodNutrition nutrients={meal.totais} />
+      </ExpandableDetails>
     </View>
   );
 }
@@ -457,9 +485,6 @@ export function MealPlanScreen({ navigation }: Props) {
               ) : (
                 <View style={styles.mealCardsList}>
                   {visibleMeals.map((meal) => {
-                    const mealSummaryHeadline =
-                      meal.itens.map((item) => item.alimento.nome).join(', ') || meal.nome;
-
                     return (
                       <View
                         key={meal.id}
@@ -478,24 +503,10 @@ export function MealPlanScreen({ navigation }: Props) {
                               </Text>
                               <Text style={styles.mealTime}>{formatTime(meal.horario)}</Text>
                             </View>
-                            <Text style={styles.mealHeadline} numberOfLines={2}>
-                              {mealSummaryHeadline}
-                            </Text>
-                            <View style={styles.mealMacroBadgesRow}>
-                              <View style={styles.mealMacroBadge}>
-                                <Text style={styles.mealMacroBadgeText}>
-                                  {Math.round(meal.totais.kcal)} KCAL
-                                </Text>
-                              </View>
-                              <View style={styles.mealMacroBadge}>
-                                <Text style={styles.mealMacroBadgeText}>
-                                  {Math.round(meal.totais.proteinas)}G PROTEÍNA
-                                </Text>
-                              </View>
-                            </View>
                           </View>
                         </View>
 
+                        <MealNutrition meal={meal} />
                         <View style={styles.mealItemsDivider} />
 
                         {meal.itens.map((item) => (
@@ -509,14 +520,6 @@ export function MealPlanScreen({ navigation }: Props) {
                             }}
                           />
                         ))}
-                        <View style={styles.mealTotals}>
-                          <Text style={styles.mealTotalsTitle}>Total da refeição</Text>
-                          <Text style={styles.mealTotalsText}>
-                            {formatNutrient(meal.totais.kcal)} kcal · {formatNutrient(meal.totais.proteinas)} g proteínas ·{' '}
-                            {formatNutrient(meal.totais.carboidratos)} g carboidratos · {formatNutrient(meal.totais.gorduras)} g gorduras ·{' '}
-                            Fibras {formatNutrientAmount(meal.totais.fibras)}
-                          </Text>
-                        </View>
                       </View>
                     );
                   })}
@@ -544,10 +547,9 @@ export function MealPlanScreen({ navigation }: Props) {
                 )}
                 <View style={wide && styles.summaryColumnWide}>
                   <NutrientSummaryCard
-                    title="Totais diários"
-                    subtitle="Progresso diário em relação às metas prescritas"
+                    title="Resumo nutricional do dia"
+                    subtitle="Totais dos alimentos prescritos para este dia."
                     nutrients={dailyTotals}
-                    goals={plan.metas}
                   />
                 </View>
               </View>
@@ -751,26 +753,24 @@ const styles = StyleSheet.create({
     color: colors.brandDeep, backgroundColor: colors.confirmedBackground, borderRadius: radius.sm,
     paddingHorizontal: spacing.xs, paddingVertical: 2, fontFamily: fontFamily.bold, fontSize: 12, fontVariant: ['tabular-nums']
   },
-  mealHeadline: { color: colors.textSecondary, fontFamily: fontFamily.regular, fontSize: 14, lineHeight: 20 },
-  mealMacroBadgesRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xxs, paddingTop: spacing.xxs },
-  mealMacroBadge: { backgroundColor: colors.pageAlt, borderRadius: radius.sm, paddingHorizontal: spacing.xs, paddingVertical: 2 },
-  mealMacroBadgeText: { color: colors.text, fontFamily: fontFamily.bold, fontSize: 11, lineHeight: 16, fontVariant: ['tabular-nums'] },
+  mealNutrition: { gap: spacing.xxs },
+  mealNutritionSummary: { color: colors.brandDeep, fontFamily: fontFamily.semibold, fontSize: 13, lineHeight: 21 },
+  nutritionDetailsBtn: { alignSelf: 'flex-start', minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  nutritionDetailsText: { color: colors.brandDeep, fontFamily: fontFamily.bold, fontSize: 12, lineHeight: 18 },
   mealItemsDivider: { height: 1, backgroundColor: colors.border },
   foodItem: { gap: spacing.xxs, borderBottomWidth: 1, borderBottomColor: colors.border, paddingBottom: spacing.xs },
   foodRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', gap: spacing.xs },
   foodName: { flexGrow: 1, flexShrink: 1, flexBasis: 140, color: colors.text, fontFamily: fontFamily.bold, fontSize: 15, lineHeight: 22 },
   foodMeta: { color: colors.textSecondary, fontFamily: fontFamily.regular, fontSize: 13, lineHeight: 19 },
   foodQuantity: { flexShrink: 1, color: colors.brandDeep, fontFamily: fontFamily.bold, fontSize: 14, lineHeight: 22, fontVariant: ['tabular-nums'] },
-  foodActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xxs },
-  foodActionBtn: {
-    minHeight: 48, maxWidth: '100%', flexDirection: 'row', alignItems: 'center',
-    gap: spacing.xs, paddingHorizontal: spacing.xs, paddingVertical: spacing.xxs, borderRadius: radius.md
+  foodDetailsBtn: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: spacing.xs, borderRadius: radius.sm },
+  foodPortion: { flex: 1, minWidth: 0 },
+  swapActionBtn: { alignSelf: 'flex-end', maxWidth: '100%', minHeight: 44, justifyContent: 'center' },
+  swapActionContent: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.xxs, minHeight: 32,
+    backgroundColor: colors.confirmedBackground, borderRadius: radius.sm, paddingHorizontal: spacing.xs, paddingVertical: spacing.xxs
   },
-  swapActionBtn: { backgroundColor: colors.confirmedBackground },
-  foodActionText: { flexShrink: 1, color: colors.brandDeep, fontFamily: fontFamily.bold, fontSize: 14, lineHeight: 20 },
-  mealTotals: { backgroundColor: colors.confirmedBackground, borderRadius: radius.md, padding: spacing.sm, gap: spacing.xxs },
-  mealTotalsTitle: { color: colors.brandDeep, fontFamily: fontFamily.bold, fontSize: 13 },
-  mealTotalsText: { color: colors.text, fontFamily: fontFamily.regular, fontSize: 13, lineHeight: 20 },
+  swapActionText: { flexShrink: 1, color: colors.brandDeep, fontFamily: fontFamily.bold, fontSize: 12, lineHeight: 18 },
   hydrationCard: {
     backgroundColor: colors.card, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border,
     padding: spacing.md, gap: spacing.md, ...shadows.card

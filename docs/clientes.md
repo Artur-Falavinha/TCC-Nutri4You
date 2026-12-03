@@ -16,6 +16,8 @@ A [configuração de ambiente](../mobile/src/core/config/env.ts) prioriza `EXPO_
 
 O JWT fica no armazenamento de autenticação do cliente. As requisições usam o cliente HTTP compartilhado, que trata respostas não autorizadas. Telas e serviços devem manter as permissões definidas pela API.
 
+O cartão de refeições da tela inicial permite navegar com Anterior, Hoje e Próximo. Datas futuras exibem as refeições previstas; datas passadas exibem o histórico. A marcação de consumo é permitida apenas no dia atual. O resumo de consumo acompanha a mesma data, comparando os valores atingidos nas refeições marcadas com os totais prescritos. As setas do resumo alternam entre proteínas/carboidratos e gorduras/fibras. Durante a carga ou em caso de falha, o resumo não reutiliza os valores da data anterior.
+
 ## Interface
 
 O [arquivo Figma](https://www.figma.com/design/56pR0RpOtcJSxEphHUA1Z1/TCC-I-need-a-Nutri?node-id=189-522) registra o projeto visual. Os estilos executáveis estão em [web/src/styles.css](../web/src/styles.css) e [mobile/src/theme/tokens.ts](../mobile/src/theme/tokens.ts).

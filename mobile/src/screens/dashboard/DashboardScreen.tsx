@@ -13,7 +13,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppHeader } from '../../components/layout/AppHeader';
-import { toast } from '../../components/feedback/toast';
 import { MenuDestination, SideMenu } from '../../components/navigation/SideMenu';
 import { logout } from '../../core/auth/auth.service';
 import { dataIsoDaClinica } from '../../core/utils/date-mask.util';
@@ -27,6 +26,7 @@ import { RootStackParamList } from '../../navigation/types';
 import { colors, fontFamily, radius, spacing } from '../../theme/tokens';
 import { DailyIntakeCard } from './components/DailyIntakeCard';
 import { DailyMealsCard } from './components/DailyMealsCard';
+import { DailyConsumption } from '../../features/dieta/consumo.service';
 import { NextAppointmentCard } from './components/NextAppointmentCard';
 import { PersonalDietCard } from './components/PersonalDietCard';
 
@@ -38,6 +38,12 @@ export function DashboardScreen({ navigation }: Props) {
   const [atualizando, setAtualizando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [dados, setDados] = useState<DashboardPacienteDados | null>(null);
+  const [diario, setDiario] = useState<{ registro: DailyConsumption | null; data: string }>(() => ({
+    registro: null, data: dataIsoDaClinica()
+  }));
+  const atualizarDiario = useCallback((registro: DailyConsumption | null, data: string) => {
+    setDiario({ registro, data });
+  }, []);
 
   const { executar, invalidar } = useCargaVigente();
   const [atualizacaoConsumo, setAtualizacaoConsumo] = useState(0);
@@ -111,16 +117,19 @@ export function DashboardScreen({ navigation }: Props) {
       case 'logout':
         await sair();
         break;
-      default:
-        toast.informacao('Esta funcionalidade será disponibilizada nas próximas entregas.');
-        break;
     }
   };
 
   const primeiroNome = extrairPrimeiroNome(dados?.nomePaciente);
-  const consumo = dados?.consumo;
-  const prescrito = dados?.totalPrescrito;
-  const dieta = dados?.dietaAtiva;
+  const consumo = diario.registro?.totais;
+  const metas = diario.registro?.metas;
+  const prescrito = (nutriente: 'kcal' | 'proteinas' | 'carboidratos' | 'gorduras' | 'fibras'): number | null => {
+    if (!diario.registro) return null;
+    return diario.registro.refeicoes.reduce<number | null>((total, refeicao) => {
+      const valor = refeicao.totais[nutriente];
+      return total === null || valor == null ? null : total + valor;
+    }, 0);
+  };
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['left', 'right', 'bottom']}>
@@ -174,11 +183,14 @@ export function DashboardScreen({ navigation }: Props) {
             </Text>
           </View>
 
-          <DailyMealsCard onChanged={atualizarAposConsumo} atualizacao={atualizacaoConsumo} />
+          <DailyMealsCard onChanged={atualizarAposConsumo} atualizacao={atualizacaoConsumo} onConsumptionLoaded={atualizarDiario} />
           <DailyIntakeCard
-            calorias={{ consumido: consumo?.caloriasConsumidas ?? null, prescrito: prescrito?.kcal ?? null, meta: dieta?.metaKcal ?? null }}
-            proteinas={{ consumido: consumo?.proteinas ?? null, prescrito: prescrito?.proteinas ?? null, meta: dieta?.metaProteina ?? null }}
-            carboidratos={{ consumido: consumo?.carboidratos ?? null, prescrito: prescrito?.carboidratos ?? null, meta: dieta?.metaCarboidratos ?? null }}
+            data={diario.data}
+            calorias={{ consumido: consumo?.kcal ?? null, prescrito: prescrito('kcal'), meta: metas?.kcal ?? null }}
+            proteinas={{ consumido: consumo?.proteinas ?? null, prescrito: prescrito('proteinas'), meta: metas?.proteinas ?? null }}
+            carboidratos={{ consumido: consumo?.carboidratos ?? null, prescrito: prescrito('carboidratos'), meta: metas?.carboidratos ?? null }}
+            gorduras={{ consumido: consumo?.gorduras ?? null, prescrito: prescrito('gorduras'), meta: metas?.gorduras ?? null }}
+            fibras={{ consumido: consumo?.fibras ?? null, prescrito: prescrito('fibras') }}
           />
 
           <NextAppointmentCard
