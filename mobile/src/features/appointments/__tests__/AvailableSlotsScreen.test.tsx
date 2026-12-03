@@ -89,4 +89,27 @@ describe('Horários disponíveis', () => {
     await act(async () => botoesComTexto('Acompanhar na agenda')[0].props.onPress());
     expect(voltarAgenda).toHaveBeenCalledWith('Agenda');
   });
-});
+  it('retira o horário que venceu e limpa a seleção com a tela aberta', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2030-01-06T08:59:59-03:00'));
+    try {
+      await abrir();
+      await act(async () => botoesComTexto('09:00-09:45')[0].props.onPress());
+      await act(async () => { jest.advanceTimersByTime(1000); });
+      expect(botoesComTexto('09:00-09:45')).toHaveLength(0);
+      expect(botoesComTexto('Solicitar consulta')).toHaveLength(0);
+    } finally {
+      await act(async () => tree.unmount());
+      jest.useRealTimers();
+    }
+  });
+
+  it('busca a disponibilidade novamente após rejeição do servidor', async () => {
+    await abrir();
+    await act(async () => botoesComTexto('09:00-09:45')[0].props.onPress());
+    solicitar.mockRejectedValueOnce(new Error('Horário ocupado'));
+    api.mockResolvedValueOnce({...disponibilidade, horarios:[]});
+    await act(async () => botoesComTexto('Solicitar consulta')[0].props.onPress());
+    expect(api).toHaveBeenCalledTimes(2);
+    expect(botoesComTexto('09:00-09:45')).toHaveLength(0);
+  });});

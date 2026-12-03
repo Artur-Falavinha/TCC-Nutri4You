@@ -1,7 +1,8 @@
 import { toast } from '../../components/feedback/toast';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   Platform,
   Pressable,
   RefreshControl,
@@ -12,7 +13,7 @@ import {
   View
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { CommonActions } from '@react-navigation/native';
+import { CommonActions, useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Feather } from '@expo/vector-icons';
 
@@ -79,57 +80,41 @@ export function EvolucaoScreen({ navigation }: Props) {
     };
   }, []);
 
-  useEffect(() => {
-    let cancelado = false;
-
-    void buscarDados()
-      .then((dados) => {
-        if (!cancelado) {
-          setAvaliacoes(dados.avaliacoes);
-          setNomePaciente(dados.nome);
-        }
-      })
-      .catch(() => {
-        if (!cancelado) {
-          setErro('Não foi possível carregar os dados de evolução.');
-        }
-      })
-      .finally(() => {
-        if (!cancelado) {
-          setCarregando(false);
-        }
-      });
-
-    return () => {
-      cancelado = true;
-    };
-  }, [buscarDados]);
-
-  const carregarDados = useCallback(async () => {
-    setCarregando(true);
+  const requisicaoAtual = useRef(0);
+  const carregarDados = useCallback(async (atualizacao = false) => {
+    const requisicao = ++requisicaoAtual.current;
+    setCarregando(!atualizacao);
+    setRecarregando(atualizacao);
     setErro('');
     try {
       const dados = await buscarDados();
+      if (requisicao !== requisicaoAtual.current) return;
       setAvaliacoes(dados.avaliacoes);
+      setNomePaciente(dados.nome);
     } catch {
-      setErro('Não foi possível carregar os dados de evolução.');
+      if (requisicao === requisicaoAtual.current) {
+        setErro('Não foi possível carregar os dados de evolução.');
+      }
     } finally {
-      setCarregando(false);
+      if (requisicao === requisicaoAtual.current) {
+        setCarregando(false);
+        setRecarregando(false);
+      }
     }
   }, [buscarDados]);
 
-  const onRefresh = async () => {
-    setRecarregando(true);
-    try {
-      const dados = await buscarDados();
-      setAvaliacoes(dados.avaliacoes);
-      setErro('');
-    } catch {
-      setErro('Não foi possível carregar os dados de evolução.');
-    } finally {
-      setRecarregando(false);
-    }
-  };
+  useFocusEffect(useCallback(() => {
+    void carregarDados();
+    const retomada = AppState.addEventListener('change', estado => {
+      if (estado === 'active') void carregarDados(true);
+    });
+    return () => {
+      retomada.remove();
+      requisicaoAtual.current += 1;
+    };
+  }, [carregarDados]));
+
+  const onRefresh = () => carregarDados(true);
 
   // Avaliações vêm ordenadas da mais recente para a mais antiga (descendente)
   const cronologicas = [...avaliacoes].reverse(); // da mais antiga para a mais recente

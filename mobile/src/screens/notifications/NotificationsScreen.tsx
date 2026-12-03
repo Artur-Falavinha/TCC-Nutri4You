@@ -28,7 +28,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Notificacoes'>;
 export function NotificationsScreen({ navigation }: Props) {
   const { width } = useWindowDimensions();
   const [menuVisivel, setMenuVisivel] = useState(false);
-  const { avisos, solicitacoesVinculo, lembretes, nome, carregando, atualizando, erro, carregar } = useNotificacoes();
+  const { avisos, solicitacoesVinculo, lembretes, nome, carregando, atualizando, erro, aviso, carregar } = useNotificacoes();
   const larguraMaxima = width >= 640 ? 760 : 560;
   const margemCompacta = width < 420 && styles.margemCompacta;
   const pronto = !carregando && !erro;
@@ -87,7 +87,9 @@ export function NotificationsScreen({ navigation }: Props) {
           </View>
         ) : null}
 
-        {pronto && avisos.length === 0 && lembretes.length === 0 && solicitacoesVinculo.length === 0 ? (
+        {pronto && aviso ? <Text style={styles.texto} accessibilityRole="alert">{aviso}</Text> : null}
+
+        {pronto && !aviso && avisos.length === 0 && lembretes.length === 0 && solicitacoesVinculo.length === 0 ? (
           <View style={[sectionCardStyles.superficie, styles.estado]}>
             <View style={[styles.icone, styles.iconeVazio]} aria-hidden>
               <Feather name="bell" size={24} color={colors.brandDark} />

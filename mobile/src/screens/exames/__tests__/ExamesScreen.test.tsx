@@ -1,3 +1,4 @@
+import { useFocusEffect } from '@react-navigation/native';
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import * as RN from 'react-native';
@@ -13,6 +14,11 @@ import {
 } from '../../../features/exames/exames.service';
 import { ExamePedido } from '../../../features/exames/exames.models';
 import { ExamesScreen } from '../ExamesScreen';
+
+jest.mock('@react-navigation/native', () => ({
+  ...jest.requireActual('@react-navigation/native'),
+  useFocusEffect: jest.fn(callback => jest.requireActual('react').useEffect(callback, [callback]))
+}));
 
 jest.mock('../../../features/exames/exames.service', () => {
   const actual = jest.requireActual('../../../features/exames/exames.service');
@@ -103,6 +109,19 @@ function renderedText(tree: renderer.ReactTestRenderer): string {
 }
 
 describe('ExamesScreen', () => {
+  it('recarrega ao retornar e ignora a resposta anterior que chegou atrasada', async () => {
+    let concluir!: (lista: ExamePedido[]) => void;
+    jest.mocked(listarMeusExames).mockReturnValueOnce(new Promise(resolve => { concluir = resolve; })).mockResolvedValueOnce([]);
+    let tree!: renderer.ReactTestRenderer;
+    await act(async () => { tree = renderer.create(<ExamesScreen navigation={{navigate:jest.fn()} as never} route={{key:'Exames',name:'Exames'} as never} />); });
+    const foco = jest.mocked(useFocusEffect).mock.calls.at(-1)![0];
+    let limpar: void | (() => void);
+    await act(async () => { limpar = foco(); });
+    await act(async () => concluir(sampleExames()));
+    expect(listarMeusExames).toHaveBeenCalledTimes(2);
+    expect(renderedText(tree)).not.toContain('Hemograma Completo');
+    await act(async () => { limpar?.(); tree.unmount(); });
+  });
   beforeEach(() => {
     jest.clearAllMocks();
   });

@@ -134,7 +134,10 @@ export class CalendarioAgendaComponent implements OnInit {
   }
 
   private prepararDia(dia: DiaAgenda, semana: SemanaAgenda) {
-    const livres = dia.horariosLivres.map(horario => ({
+    const agora = this.agora();
+    const livres = dia.horariosLivres
+      .filter(horario => Date.parse(`${dia.data}T${horario}-03:00`) > agora)
+      .map(horario => ({
       chave: 'livre-' + horario,
       horario: horario.slice(0, 5),
       estado: LIVRE,
@@ -158,7 +161,9 @@ export class CalendarioAgendaComponent implements OnInit {
       numero: dia.data.slice(-2),
       diaSemana: FORMATO_DIA.format(dataCivil(dia.data)).replace('.', ''),
       hoje: dia.data === semana.hoje,
-      vazio: dia.data < semana.hoje ? 'Sem consultas' : dia.temDisponibilidade ? 'Sem horários livres' : 'Sem disponibilidade',
+      vazio: dia.data < semana.hoje ? 'Sem consultas'
+        : !dia.temDisponibilidade ? 'Sem disponibilidade'
+          : dia.data === semana.hoje ? 'Não há mais horários disponíveis hoje' : 'Sem horários livres',
       itens: itens.map(item => ({ ...item, fim: fimDoHorario(item.horario, semana.duracaoMinutos) }))
     };
   }

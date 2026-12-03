@@ -12,6 +12,7 @@ Thumbs.db
 *.log
 tmp/
 temp/
+/output/
 
 # Ambiente (quando existir código)
 .env

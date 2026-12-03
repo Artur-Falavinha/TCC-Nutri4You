@@ -1,6 +1,9 @@
 <app-page-header titulo="Notificações" [mostrarSino]="false" />
 
 <div class="notificacoes">
+  @if (avisoParcial) {
+    <p class="retorno" role="alert">{{ avisoParcial }}</p>
+  }
   @if (erro) {
     <p class="retorno retorno--erro" role="alert">
       <i class="ph ph-warning-circle" aria-hidden="true"></i>
@@ -9,7 +12,7 @@
   }
 
   @let temPendencias = itens.length > 0 || vinculos.length > 0;
-  @if (carregando || (!temPendencias && !resultados.length && !respostasVinculos.length && !erro)) {
+  @if (carregando || (!temPendencias && !resultados.length && !respostasVinculos.length && !erro && !avisoParcial)) {
     <div class="estado" [attr.role]="carregando ? 'status' : null">
       <span class="icone" aria-hidden="true">
         <i class="ph" [class.ph-hourglass]="carregando" [class.ph-tray]="!carregando"></i>

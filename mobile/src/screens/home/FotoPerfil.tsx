@@ -4,7 +4,8 @@ import { Feather } from '@expo/vector-icons';
 import { SectionCardHeader, sectionCardStyles } from '../../components/layout/SectionCardHeader';
 import { colors, spacing } from '../../theme/tokens';
 import { perfilStyles } from './perfil.styles';
-import { useEffect, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { AvatarFoto } from '../../components/layout/AvatarFoto';
 import { carregarFotoPerfil, removerFotoPerfil, selecionarEEnviarFotoPerfil } from '../../core/perfil/foto-perfil.service';
@@ -14,17 +15,21 @@ export function FotoPerfil() {
   const [carregando, setCarregando] = useState(true);
   const [ocupado, setOcupado] = useState(false);
   const [confirmandoRemocao, setConfirmandoRemocao] = useState(false);
-  const [tentativa, setTentativa] = useState(0);
+  const revisao = useRef(0);
   const [falhaCarga, setFalhaCarga] = useState(false);
 
-  useEffect(() => {
-    let ativo = true;
+  const carregar = useCallback(() => {
+    const pedido = ++revisao.current;
+    const ativo = () => pedido === revisao.current;
+    setCarregando(true);
+    setFalhaCarga(false);
     void carregarFotoPerfil()
-      .then(imagem => { if (ativo) setFoto(imagem); })
-      .catch(() => { if (ativo) setFalhaCarga(true); })
-      .finally(() => { if (ativo) setCarregando(false); });
-    return () => { ativo = false; };
-  }, [tentativa]);
+      .then(imagem => { if (ativo()) setFoto(imagem); })
+      .catch(() => { if (ativo()) setFalhaCarga(true); })
+      .finally(() => { if (ativo()) setCarregando(false); });
+    return () => { revisao.current++; };
+  }, []);
+  useFocusEffect(carregar);
 
   const alterar = async (remover: boolean) => {
     if (ocupado || carregando) return;
@@ -106,7 +111,7 @@ export function FotoPerfil() {
             onPress={() => {
               setFalhaCarga(false);
               setCarregando(true);
-              setTentativa(atual => atual + 1);
+              carregar();
             }}
           >
             <Text style={perfilStyles.rotuloBotao}>Tentar carregar a foto</Text>

@@ -43,26 +43,41 @@ export class NotificacoesComponent implements OnInit {
   decisao: Decisao | null = null;
   erroDecisao = '';
   erro = '';
+  private consultaEmAndamento = false;
+  private houveCarga = false;
+  avisoParcial = '';
 
   ngOnInit(): void {
     this.carregar();
-    timer(30_000, 30_000).pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => this.carregar(true));
+    timer(5_000, 5_000).pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        if (document.visibilityState === 'visible') this.carregar(true);
+      });
   }
 
   carregar(silencioso = false): void {
+    if (this.consultaEmAndamento) return;
+    this.consultaEmAndamento = true;
     if (!silencioso) {
       this.carregando = true;
       this.erro = '';
     }
-    forkJoin({ usuario: this.auth.fetchMe(), pendentes: this.service.listarPendentes() })
-      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => { if (!silencioso) this.carregando = false; }))
+    const anterior = this.houveCarga ? { consultas: this.itens, vinculos: this.vinculos,
+      respostasVinculos: this.respostasVinculos, resultados: this.resultados } : undefined;
+    forkJoin({ usuario: this.auth.fetchMe(), pendentes: this.service.listarPendentes(anterior) })
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => {
+        this.consultaEmAndamento = false;
+        if (!silencioso) this.carregando = false;
+      }))
       .subscribe({
         next: ({ usuario, pendentes }) => {
           this.itens = pendentes.consultas;
           this.vinculos = pendentes.vinculos;
           this.respostasVinculos = pendentes.respostasVinculos;
           this.resultados = pendentes.resultados;
+          this.houveCarga = true;
+          this.avisoParcial = pendentes.falhas?.length
+            ? `Não foi possível atualizar: ${pendentes.falhas.join(', ')}. Uma nova tentativa será feita automaticamente.` : '';
           this.service.marcarComoVistas(usuario.id, pendentes);
           this.erro = '';
         },

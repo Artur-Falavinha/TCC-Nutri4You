@@ -21,3 +21,7 @@ O JWT fica no armazenamento de autenticação do cliente. As requisições usam 
 O [arquivo Figma](https://www.figma.com/design/56pR0RpOtcJSxEphHUA1Z1/TCC-I-need-a-Nutri?node-id=189-522) registra o projeto visual. Os estilos executáveis estão em [web/src/styles.css](../web/src/styles.css) e [mobile/src/theme/tokens.ts](../mobile/src/theme/tokens.ts).
 
 O botão Google Agenda pertence às consultas confirmadas, futuras e não iniciadas. As centrais de notificações distinguem solicitações que exigem decisão dos avisos informativos.
+
+A central de notificações busca os dados ao abrir e a cada 5 segundos enquanto estiver visível e ativa. Fora da central, o sino mantém o intervalo de 30 segundos. Buscas periódicas da central aguardam a consulta anterior terminar.
+
+Exames e Resultados do aplicativo recarregam ao retornar à tela. Dados pessoais atualizam os campos sem edição pendente, a foto e a preferência de lembretes. Horários vencidos saem da disponibilidade; após uma rejeição de agendamento, a lista é buscada novamente. Falhas em uma categoria de notificações preservam os dados anteriores dessa categoria e permitem exibir as demais, com aviso de atualização parcial.
