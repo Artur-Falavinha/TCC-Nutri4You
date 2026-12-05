@@ -1,5 +1,6 @@
 import { toast } from '../../components/feedback/toast';
-import { useEffect, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { carregarLembretesConsulta, salvarLembretesConsulta } from '../../core/perfil/perfil.service';
@@ -12,21 +13,25 @@ export function LembretesConsulta() {
   const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState('');
-  const [tentativa, setTentativa] = useState(0);
+  const revisao = useRef(0);
 
-  useEffect(() => {
-    let vigente = true;
+  const carregar = useCallback(() => {
+    const pedido = ++revisao.current;
+    const vigente = () => pedido === revisao.current;
+    setCarregando(true);
+    setErro('');
     void carregarLembretesConsulta()
-      .then(preferencia => { if (vigente) setAtiva(preferencia.ativa); })
-      .catch(() => { if (vigente) setErro('Não foi possível carregar sua preferência.'); })
-      .finally(() => { if (vigente) setCarregando(false); });
-    return () => { vigente = false; };
-  }, [tentativa]);
+      .then(preferencia => { if (vigente()) setAtiva(preferencia.ativa); })
+      .catch(() => { if (vigente()) setErro('Não foi possível carregar sua preferência.'); })
+      .finally(() => { if (vigente()) setCarregando(false); });
+    return () => { revisao.current++; };
+  }, []);
+  useFocusEffect(carregar);
 
   const tentarNovamente = () => {
     setErro('');
     setCarregando(true);
-    setTentativa(atual => atual + 1);
+    carregar();
   };
 
   const salvar = async (novoValor: boolean) => {

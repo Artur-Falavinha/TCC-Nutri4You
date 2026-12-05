@@ -19,7 +19,8 @@ import java.time.Instant;
 @Table(name = "notificacao_resposta_vinculo", uniqueConstraints =
         @UniqueConstraint(name = "uq_notificacao_resposta_vinculo", columnNames = {"id_relacao", "versao_relacao"}))
 public class NotificacaoRespostaVinculo {
-    public enum Tipo { ACEITO, RECUSADO }
+    public enum Tipo { ACEITO, RECUSADO, ENCERRADO }
+    public enum Destinatario { PACIENTE, NUTRICIONISTA }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -36,6 +37,10 @@ public class NotificacaoRespostaVinculo {
     @Column(nullable = false, length = 16)
     private Tipo tipo;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 16)
+    private Destinatario destinatario = Destinatario.NUTRICIONISTA;
+
     @Column(name = "criada_em", nullable = false)
     private Instant criadaEm;
 
@@ -43,9 +48,14 @@ public class NotificacaoRespostaVinculo {
     }
 
     public NotificacaoRespostaVinculo(RelacaoClinica relacao, Tipo tipo, Instant criadaEm) {
+        this(relacao, tipo, criadaEm, Destinatario.NUTRICIONISTA);
+    }
+
+    public NotificacaoRespostaVinculo(RelacaoClinica relacao, Tipo tipo, Instant criadaEm, Destinatario destinatario) {
         this.relacao = relacao;
         this.versaoRelacao = relacao.getVersao();
         this.tipo = tipo;
         this.criadaEm = criadaEm;
+        this.destinatario = destinatario;
     }
 }

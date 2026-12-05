@@ -1,9 +1,9 @@
 import { DialogoConfirmacao } from '../../components/feedback/DialogoConfirmacao';
 import { toast } from '../../components/feedback/toast';
 import { Feather } from '@expo/vector-icons';
-import { CommonActions } from '@react-navigation/native';
+import { CommonActions, useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useEffect, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -27,6 +27,8 @@ import {
   carregarPerfil,
   desvincularNutricionista,
   listarNutricionistas,
+  listarSolicitacoesVinculo,
+  SolicitacaoVinculo,
   NutricionistaVinculo
 } from '../../core/perfil/perfil.service';
 import { dataNascimentoParaIso, formatarDataCivil, formatDateDisplay } from '../../core/utils/date-mask.util';
@@ -62,24 +64,46 @@ export function HomeScreen({ navigation }: Props) {
   const [vinculos, setVinculos] = useState<NutricionistaVinculo[]>([]);
   const [pendente, setPendente] = useState<NutricionistaVinculo | null>(null);
   const [menuVisible, setMenuVisible] = useState(false);
+  const [convites, setConvites] = useState<SolicitacaoVinculo[]>([]);
+  const camposAlterados = useRef(new Set<string>());
+  const revisaoPerfil = useRef(0);
+  const revisaoVinculos = useRef(0);
+  const atualizarVinculos = useCallback(async () => {
+    const revisao = ++revisaoVinculos.current;
+    try {
+      const [nutricionistas, solicitacoes] = await Promise.all([listarNutricionistas(), listarSolicitacoesVinculo()]);
+      if (revisao !== revisaoVinculos.current) return;
+      setVinculos(nutricionistas ?? []);
+      setConvites(solicitacoes ?? []);
+    } catch (falha) {
+      if (revisao === revisaoVinculos.current) setErro(mensagemErro(falha, 'Não foi possível atualizar seus vínculos.'));
+    }
+  }, []);
 
-  useEffect(() => {
-    void Promise.all([carregarPerfil(), listarNutricionistas()])
-      .then(([perfil, nutricionistas]) => {
-        setNome(perfil.nome ?? '');
+  useFocusEffect(useCallback(() => {
+    void atualizarVinculos();
+    return () => { revisaoVinculos.current++; };
+  }, [atualizarVinculos]));
+
+  useFocusEffect(useCallback(() => {
+    const revisao = ++revisaoPerfil.current;
+    void carregarPerfil()
+      .then(perfil => {
+        if (revisao !== revisaoPerfil.current) return;
+        if (!camposAlterados.current.has('nome')) setNome(perfil.nome ?? '');
         setEmail(perfil.email ?? '');
-        setTelefone(formatPhoneDisplay(perfil.telefone ?? ''));
-        setSexo(perfil.sexo ?? '');
-        setDataNascimento(formatarDataCivil(perfil.dataNascimento));
-        setVinculos(nutricionistas ?? []);
+        if (!camposAlterados.current.has('telefone')) setTelefone(formatPhoneDisplay(perfil.telefone ?? ''));
+        if (!camposAlterados.current.has('sexo')) setSexo(perfil.sexo ?? '');
+        if (!camposAlterados.current.has('nascimento')) setDataNascimento(formatarDataCivil(perfil.dataNascimento));
       })
-      .catch((falha: unknown) => {
-        setErro(mensagemErro(falha, 'Não foi possível carregar seus dados.'));
+      .catch(falha => {
+        if (revisao === revisaoPerfil.current) setErro(mensagemErro(falha, 'Não foi possível carregar seus dados.'));
       })
       .finally(() => {
-        setCarregando(false);
+        if (revisao === revisaoPerfil.current) setCarregando(false);
       });
-  }, []);
+    return () => { revisaoPerfil.current++; };
+  }, []));
 
   const salvar = async () => {
     const nomeLimpo = nome.trim();
@@ -93,6 +117,7 @@ export function HomeScreen({ navigation }: Props) {
       return;
     }
     setSalvando(true);
+    revisaoPerfil.current++;
     setErro('');
     try {
       const perfil = await atualizarPerfil({
@@ -102,6 +127,7 @@ export function HomeScreen({ navigation }: Props) {
         dataNascimento: nascimento
       });
       setNome(perfil.nome ?? nomeLimpo);
+      camposAlterados.current.clear();
       toast.sucesso('Dados pessoais atualizados.');
     } catch (falha) {
       toast.erro(mensagemErro(falha, 'Não foi possível salvar os dados.'));
@@ -204,7 +230,7 @@ export function HomeScreen({ navigation }: Props) {
               <TextInput
                 style={styles.campo}
                 value={nome}
-                onChangeText={setNome}
+                onChangeText={valor => { camposAlterados.current.add('nome'); setNome(valor); }}
                 editable={!formularioOcupado}
                 accessibilityLabel="Nome"
               />
@@ -227,7 +253,7 @@ export function HomeScreen({ navigation }: Props) {
                 <TextInput
                   style={styles.campo}
                   value={telefone}
-                  onChangeText={(valor) => setTelefone(formatPhoneDisplay(valor))}
+                  onChangeText={valor => { camposAlterados.current.add('telefone'); setTelefone(formatPhoneDisplay(valor)); }}
                   keyboardType="phone-pad"
                   editable={!formularioOcupado}
                   accessibilityLabel="Telefone"
@@ -239,7 +265,7 @@ export function HomeScreen({ navigation }: Props) {
                 <TextInput
                   style={styles.campo}
                   value={dataNascimento}
-                  onChangeText={(valor) => setDataNascimento(formatDateDisplay(valor))}
+                  onChangeText={valor => { camposAlterados.current.add('nascimento'); setDataNascimento(formatDateDisplay(valor)); }}
                   placeholder="DD/MM/AAAA"
                   placeholderTextColor={colors.textSecondary}
                   keyboardType="number-pad"
@@ -252,7 +278,7 @@ export function HomeScreen({ navigation }: Props) {
 
             <CampoSexo
               valor={sexo === 'Prefiro não informar' ? '' : sexo || null}
-              aoSelecionar={valor => setSexo(valor || 'Prefiro não informar')}
+              aoSelecionar={valor => { camposAlterados.current.add('sexo'); setSexo(valor || 'Prefiro não informar'); }}
               desabilitado={formularioOcupado}
             />
 
@@ -275,6 +301,8 @@ export function HomeScreen({ navigation }: Props) {
 
           {!carregando && (
             <SolicitacoesVinculo
+              pedidos={convites}
+              onDecidido={atualizarVinculos}
               onAceito={(novoVinculo) => setVinculos((atuais) => [
                 ...atuais.filter((vinculo) => vinculo.id !== novoVinculo.id),
                 novoVinculo

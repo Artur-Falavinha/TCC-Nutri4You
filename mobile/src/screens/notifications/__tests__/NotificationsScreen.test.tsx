@@ -1,13 +1,13 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
-import { Text } from 'react-native';
+import { AppState, Text } from 'react-native';
 
 import { getToken } from '../../../core/auth/token-storage';
 import { carregarPerfil, decidirSolicitacaoVinculo, listarSolicitacoesVinculo } from '../../../core/perfil/perfil.service';
 import { DialogoConfirmacao } from '../../../components/feedback/DialogoConfirmacao';
 import { gravarVistas, lerVistas } from '../../../features/notificacoes/leitura-storage';
 import { NotificacoesProvider, useNotificacoes } from '../../../features/notificacoes/NotificacoesProvider';
-import { listarAvisosConsulta, listarAvisosExames, listarAvisosPlanos } from '../../../features/notificacoes/notificacoes.service';
+import { listarAvisosConsulta, listarAvisosExames, listarAvisosPlanos, listarAvisosVinculos } from '../../../features/notificacoes/notificacoes.service';
 
 import { listAppointments } from '../../../features/appointments/appointments.service';
 import { NotificationsScreen } from '../NotificationsScreen';
@@ -23,6 +23,7 @@ jest.mock('../../../features/notificacoes/notificacoes.service', () => ({
   ...jest.requireActual('../../../features/notificacoes/notificacoes.service'),
   listarAvisosConsulta: jest.fn(),
   listarAvisosExames: jest.fn(),
+  listarAvisosVinculos: jest.fn().mockResolvedValue([]),
   listarAvisosPlanos: jest.fn()
 }));
 jest.mock('../../../components/layout/AppHeader', () => ({
@@ -57,6 +58,7 @@ async function renderScreen() {
 describe('NotificationsScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.mocked(listarAvisosVinculos).mockResolvedValue([]);
     jest.mocked(getToken).mockResolvedValue('sessao-teste');
     jest.mocked(carregarPerfil).mockResolvedValue({
       id: 2, nome: 'Paciente Teste', email: 'paciente@example.test',
@@ -67,6 +69,26 @@ describe('NotificationsScreen', () => {
     jest.mocked(listarAvisosExames).mockResolvedValue([]);
     jest.mocked(listarAvisosPlanos).mockResolvedValue([]);
     jest.mocked(listarSolicitacoesVinculo).mockResolvedValue([]);
+  });
+
+  it.each([
+    ['ACEITO', 'Solicitação de vínculo aceita'],
+    ['RECUSADO', 'Solicitação de vínculo recusada'],
+    ['ENCERRADO', 'Vínculo encerrado pelo nutricionista']
+  ] as const)('mostra aviso de vínculo %s e abre dados pessoais', async (tipo, titulo) => {
+    jest.mocked(listarAvisosVinculos).mockResolvedValue([
+      {id: 91,nutricionistaId: 4,nutricionistaNome:'Nutri do vínculo',tipo,criadaEm:'2026-12-01T15:00:00Z'}
+    ]);
+    const tree = await renderScreen();
+    const textos = tree.root.findAllByType(Text).map(item => item.props.children);
+    expect(textos).toContain(titulo);
+    expect(textos).toContain('Nutri do vínculo');
+    const botao = tree.root.findAllByProps({accessibilityRole:'button'})
+      .find(item=>item.props.accessibilityLabel?.startsWith(titulo))!;
+    await act(async()=>botao.props.onPress());
+    expect(navigation.navigate).toHaveBeenCalledWith('DadosPessoais');
+    expect(gravarVistas).toHaveBeenCalledWith(2, expect.objectContaining({size:1}));
+    await act(async()=>tree.unmount());
   });
   afterEach(() => jest.restoreAllMocks());
 
@@ -84,6 +106,10 @@ describe('NotificationsScreen', () => {
       .find(item => item.props.accessibilityLabel === rotulo)!;
     await act(async () => botao.props.onPress());
     expect(decidirSolicitacaoVinculo).not.toHaveBeenCalled();
+    if (aceitar) {
+      expect(tree.root.findByType(DialogoConfirmacao).props.descricao).toContain('Dietas vigentes e futuras');
+      expect(tree.root.findByType(DialogoConfirmacao).props.descricao).toContain('sem dieta ativa');
+    }
     jest.mocked(listarSolicitacoesVinculo).mockResolvedValue([]);
     await act(async () => tree.root.findByType(DialogoConfirmacao).props.acoes[1].executar());
     expect(decidirSolicitacaoVinculo).toHaveBeenCalledWith(convite, aceitar);
@@ -280,3 +306,132 @@ describe('NotificationsScreen', () => {
     await act(async () => tree.unmount());
   });
 });
+
+describe('Notificações — intervalo da central', () => {
+  let estado: string;
+  let descritorOriginal: PropertyDescriptor | undefined;
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.clearAllMocks();
+    estado = 'active';
+    descritorOriginal = Object.getOwnPropertyDescriptor(AppState, 'currentState');
+    Object.defineProperty(AppState, 'currentState', { configurable: true, get: () => estado });
+    jest.mocked(getToken).mockResolvedValue('sessao-teste');
+    jest.mocked(carregarPerfil).mockResolvedValue({ id: 2, nome: 'Paciente Teste', email: 'paciente@example.test', telefone: null, sexo: null, dataNascimento: null });
+    jest.mocked(lerVistas).mockResolvedValue(new Set());
+    appointments.mockResolvedValue([]);
+    jest.mocked(listarAvisosConsulta).mockResolvedValue([]);
+    jest.mocked(listarAvisosExames).mockResolvedValue([]);
+    jest.mocked(listarAvisosPlanos).mockResolvedValue([]);
+    jest.mocked(listarAvisosVinculos).mockResolvedValue([]);
+    jest.mocked(listarSolicitacoesVinculo).mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    if (descritorOriginal) Object.defineProperty(AppState, 'currentState', descritorOriginal);
+    jest.clearAllTimers();
+    jest.useRealTimers();
+  });
+
+  it('atualiza em cinco segundos e mantém trinta segundos ao sair da central', async () => {
+    const tree = await renderScreen();
+    expect(listarAvisosConsulta).toHaveBeenCalledTimes(1);
+    await act(async () => { jest.advanceTimersByTime(4999); });
+    expect(listarAvisosConsulta).toHaveBeenCalledTimes(1);
+    jest.mocked(listarAvisosConsulta).mockResolvedValue([{ id: 99, consultaId: 1, tipo: 'CONFIRMADA', dataHora: '2030-01-01T10:00:00', criadaEm: '2029-12-01T10:00:00Z' }]);
+    await act(async () => { jest.advanceTimersByTime(1); });
+    expect(listarAvisosConsulta).toHaveBeenCalledTimes(2);
+    expect(tree.root.findAllByType(Text).map(item => item.props.children)).toContain('Consulta confirmada');
+    await act(async () => { tree.update(<NotificacoesProvider rota="Agenda"><Text>Agenda</Text></NotificacoesProvider>); });
+    expect(listarAvisosConsulta).toHaveBeenCalledTimes(3);
+    await act(async () => { jest.advanceTimersByTime(29999); });
+    expect(listarAvisosConsulta).toHaveBeenCalledTimes(3);
+    await act(async () => { jest.advanceTimersByTime(1); });
+    expect(listarAvisosConsulta).toHaveBeenCalledTimes(4);
+    await act(async () => tree.unmount());
+    await act(async () => { jest.advanceTimersByTime(30000); });
+    expect(listarAvisosConsulta).toHaveBeenCalledTimes(4);
+  });
+
+  it('não sobrepõe buscas quando a API demora mais de cinco segundos', async () => {
+    let concluir!: () => void;
+    jest.mocked(listarAvisosConsulta).mockReturnValueOnce(new Promise(resolve => { concluir = () => resolve([]); }));
+    const tree = await renderScreen();
+    await act(async () => { jest.advanceTimersByTime(15000); });
+    expect(listarAvisosConsulta).toHaveBeenCalledTimes(1);
+    await act(async () => concluir());
+    await act(async () => { jest.advanceTimersByTime(5000); });
+    expect(listarAvisosConsulta).toHaveBeenCalledTimes(2);
+    await act(async () => tree.unmount());
+  });
+
+  it('não consulta periodicamente em segundo plano', async () => {
+    const tree = await renderScreen();
+    estado = 'background';
+    await act(async () => { jest.advanceTimersByTime(10000); });
+    expect(listarAvisosConsulta).toHaveBeenCalledTimes(1);
+    estado = 'active';
+    await act(async () => { jest.advanceTimersByTime(5000); });
+    expect(listarAvisosConsulta).toHaveBeenCalledTimes(2);
+    await act(async () => tree.unmount());
+  });
+
+  it('libera nova consulta depois de uma falha', async () => {
+    jest.mocked(listarAvisosConsulta).mockRejectedValueOnce(new Error('Falha temporária'));
+    const tree = await renderScreen();
+    expect(tree.root.findAllByType(Text).map(item => item.props.children)).toContain('Não foi possível atualizar: avisos de consultas. Uma nova tentativa será feita automaticamente.');
+    await act(async () => { jest.advanceTimersByTime(5000); });
+    expect(listarAvisosConsulta).toHaveBeenCalledTimes(2);
+    expect(tree.root.findAllByType(Text).map(item => item.props.children)).toContain('Tudo em dia');
+    await act(async () => tree.unmount());
+  });
+});
+
+describe('Auditoria de abertura das notificações', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(getToken).mockResolvedValue('sessao-teste');
+    jest.mocked(carregarPerfil).mockResolvedValue({ id: 2, nome: 'Paciente Teste', email: 'teste@example.invalid', telefone: null, sexo: null, dataNascimento: null });
+    jest.mocked(lerVistas).mockResolvedValue(new Set());
+    appointments.mockResolvedValue([]);
+    jest.mocked(listarAvisosConsulta).mockResolvedValue([{ id: 1, consultaId: 8, tipo: 'CONFIRMADA', dataHora: '2030-01-01T10:00:00', criadaEm: '2029-12-20T14:00:00Z' }]);
+    jest.mocked(listarAvisosExames).mockResolvedValue([]);
+    jest.mocked(listarAvisosPlanos).mockResolvedValue([]);
+    jest.mocked(listarAvisosVinculos).mockResolvedValue([]);
+    jest.mocked(listarSolicitacoesVinculo).mockResolvedValue([]);
+  });
+  it('mostra confirmação na abertura sem esperar 30 segundos', async () => {
+    const tree = await renderScreen();
+    const textos = tree.root.findAllByType(Text).map(item => item.props.children);
+    await act(async () => tree.unmount());
+    expect(textos).toContain('Consulta confirmada');
+  });
+  it('busca novamente ao sair de Agenda e entrar em Notificacoes sem esperar o timer', async () => {
+    let tree!: renderer.ReactTestRenderer;
+    await act(async () => { tree = renderer.create(<NotificacoesProvider rota="Agenda"><Text>Agenda</Text></NotificacoesProvider>); });
+    const antes = jest.mocked(listarAvisosConsulta).mock.calls.length;
+    await act(async () => { tree.update(<NotificacoesProvider rota="Notificacoes"><NotificationsScreen navigation={navigation as never} route={{key:'notifications',name:'Notificacoes'}} /></NotificacoesProvider>); });
+    const depois = jest.mocked(listarAvisosConsulta).mock.calls.length;
+    await act(async () => tree.unmount());
+    expect(depois).toBeGreaterThan(antes);
+  });
+  it('mantém a confirmação disponível se a busca de vínculos falhar', async () => {
+    jest.mocked(listarAvisosVinculos).mockRejectedValue(new Error('Falha isolada de vínculos'));
+    const tree = await renderScreen();
+    const textos = tree.root.findAllByType(Text).map(item => item.props.children);
+    await act(async () => tree.unmount());
+    expect(textos).toContain('Consulta confirmada');
+  });
+  it('preserva avisos anteriores da categoria que falhou e atualiza as outras', async () => {
+    jest.mocked(listarAvisosVinculos).mockResolvedValue([{id:7,nutricionistaId:1,nutricionistaNome:'Nutri preservado',tipo:'ACEITO',criadaEm:'2026-12-02T10:00:00Z'}]);
+    const tree = await renderScreen();
+    jest.mocked(listarAvisosVinculos).mockRejectedValueOnce(new Error('Falha isolada'));
+    const lista = tree.root.findAll(item=>item.props.refreshControl)[0];
+    await act(async () => lista.props.refreshControl.props.onRefresh());
+    const textos = tree.root.findAllByType(Text).map(item=>item.props.children);
+    expect(textos).toContain('Nutri preservado');
+    expect(textos).toContain('Consulta confirmada');
+    expect(textos).toContain('Não foi possível atualizar: vínculos. Uma nova tentativa será feita automaticamente.');
+    await act(async () => tree.unmount());
+  });});

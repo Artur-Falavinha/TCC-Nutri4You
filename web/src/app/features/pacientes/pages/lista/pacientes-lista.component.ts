@@ -153,16 +153,14 @@ export class PacientesListaComponent implements OnInit {
     this.pacienteSelecionado = null;
   }
 
-  onPacienteVinculado(): void {
+  onPacienteVinculado(mensagem: string): void {
     this.modalAberto = false;
-    this.toast.sucesso('Solicitação enviada. O vínculo fica ativo após o aceite do paciente no aplicativo.');
+    this.toast.sucesso(mensagem);
     this.carregarPacientes();
   }
 
-  onRelacaoAlterada(): void {
-    this.toast.sucesso(this.acaoRelacao === 'vincular'
-      ? 'Solicitação enviada. O vínculo fica ativo após o aceite do paciente no aplicativo.'
-      : 'Vínculo encerrado.');
+  onRelacaoAlterada(mensagem: string): void {
+    this.toast.sucesso(mensagem);
     this.fecharModalRelacao();
     this.carregarPacientes();
   }

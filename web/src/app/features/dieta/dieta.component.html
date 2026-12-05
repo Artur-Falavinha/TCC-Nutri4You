@@ -109,6 +109,10 @@
 
     <section class="summary-card" aria-labelledby="plan-summary-title">
       <h3 id="plan-summary-title">Resumo do plano</h3>
+      @if (plano.substituidaEm) {
+        <p role="status">Último dia de vigência efetiva: {{ plano.substituidaEm | date:'dd/MM/yyyy' }}.
+          As datas abaixo são as originalmente previstas. O histórico de consumo foi preservado.</p>
+      }
       <dl class="summary-grid">
         <div><dt>Vigência</dt><dd>{{ formatarPeriodo(plano) }}</dd></div>
         <div><dt>Nutricionista</dt><dd>{{ plano.nutricionistaNome }}</dd></div>

@@ -9,7 +9,13 @@ import { DailyConsumption, getConsumption, markMeal } from '../../../features/di
 import { SectionCardHeader, sectionCardStyles } from '../../../components/layout/SectionCardHeader';
 import { colors, fontFamily, radius, spacing } from '../../../theme/tokens';
 
-export function DailyMealsCard({ onChanged, atualizacao = 0 }: { onChanged: () => Promise<void>; atualizacao?: number }) {
+const formatoDiaSemana = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', timeZone: 'UTC' });
+
+export function DailyMealsCard({ onChanged, atualizacao = 0, onConsumptionLoaded }: {
+  onChanged: () => Promise<void>;
+  atualizacao?: number;
+  onConsumptionLoaded?: (registro: DailyConsumption | null, data: string) => void;
+}) {
   const [registro, setRegistro] = useState<DailyConsumption | null>(null);
   const [selecao, setSelecao] = useState<{ data?: string }>({});
   const [carregando, setCarregando] = useState(true);
@@ -21,12 +27,16 @@ export function DailyMealsCard({ onChanged, atualizacao = 0 }: { onChanged: () =
   const recarregar = useCallback(() => {
     const hoje = dataIsoDaClinica();
     if (diaDaMarcacao.current === hoje) return;
-    void executar(`${hoje}/${selecao.data ?? 'hoje'}`, async atual => {
+    void executar(`${hoje}/${selecao.data ?? 'hoje'}/${atualizacao}`, async atual => {
       setCarregando(true);
       setErro('');
+      onConsumptionLoaded?.(null, selecao.data ?? hoje);
       try {
         const resposta = await getConsumption(selecao.data);
-        if (atual()) setRegistro(resposta);
+        if (atual()) {
+          setRegistro(resposta);
+          onConsumptionLoaded?.(resposta, resposta.data);
+        }
       } catch (falha) {
         if (!atual()) return;
         setRegistro(null);
@@ -35,23 +45,26 @@ export function DailyMealsCard({ onChanged, atualizacao = 0 }: { onChanged: () =
         if (atual()) setCarregando(false);
       }
     });
-  }, [atualizacao, executar, selecao]);
+  }, [atualizacao, executar, selecao, onConsumptionLoaded]);
   useAtualizacaoDieta(recarregar);
 
   const dataExibida = selecao.data ?? registro?.data ?? dataIsoDaClinica();
+  const diaSemana = formatoDiaSemana.format(new Date(`${dataExibida}T12:00:00Z`));
   const total = registro?.refeicoes.length ?? 0;
   const consumidas = registro?.refeicoes.filter(refeicao => refeicao.consumida).length ?? 0;
   const ocupado = carregando || salvando;
-  const anteriorDesabilitado = ocupado || !registro;
+  const dataFutura = dataExibida > dataIsoDaClinica();
 
-  function voltarUmDia() {
-    if (!registro) return;
-    const data = new Date(`${registro.data}T12:00:00`);
-    data.setDate(data.getDate() - 1);
+  function mudarDia(diferenca: number) {
+    if (ocupado) return;
+    const data = new Date(`${dataExibida}T12:00:00`);
+    data.setDate(data.getDate() + diferenca);
     const ano = data.getFullYear();
     const mes = String(data.getMonth() + 1).padStart(2, '0');
     const dia = String(data.getDate()).padStart(2, '0');
-    setSelecao({ data: `${ano}-${mes}-${dia}` });
+    const proximoDia = `${ano}-${mes}-${dia}`;
+    onConsumptionLoaded?.(null, proximoDia);
+    setSelecao({ data: proximoDia });
   }
 
   async function alternarConsumo(id: number, consumida: boolean) {
@@ -62,7 +75,10 @@ export function DailyMealsCard({ onChanged, atualizacao = 0 }: { onChanged: () =
     setErro('');
     try {
       const resposta = await markMeal(id, registro.data, !consumida);
-      if (dataIsoDaClinica() === resposta.data) setRegistro(resposta);
+      if (dataIsoDaClinica() === resposta.data) {
+        setRegistro(resposta);
+        onConsumptionLoaded?.(resposta, resposta.data);
+      }
       await onChanged();
     } catch (falha) {
       toast.erro(falha instanceof Error ? falha.message : 'Não foi possível salvar o consumo.');
@@ -78,28 +94,48 @@ export function DailyMealsCard({ onChanged, atualizacao = 0 }: { onChanged: () =
       <SectionCardHeader titulo="Refeições consumidas" icone="check-square" />
 
       <View style={styles.navegacao}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Consumo do dia anterior"
-          disabled={anteriorDesabilitado}
-          onPress={voltarUmDia}
-          style={({ pressed }) => [styles.botaoData, pressed && styles.botaoPressionado, anteriorDesabilitado && styles.desabilitado]}
-        >
-          <Feather name="chevron-left" size={18} color={colors.brandDark} aria-hidden />
-          <Text style={styles.textoBotao}>Anterior</Text>
-        </Pressable>
         <Text style={styles.data} aria-live="polite" accessibilityLiveRegion="polite">
-          {formatarDataCivil(dataExibida)}
+          {`${formatarDataCivil(dataExibida)} · ${diaSemana.charAt(0).toUpperCase()}${diaSemana.slice(1)}`}
         </Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Voltar ao consumo de hoje"
-          disabled={ocupado}
-          onPress={() => setSelecao({})}
-          style={({ pressed }) => [styles.botaoData, styles.botaoHoje, pressed && styles.botaoPressionado, ocupado && styles.desabilitado]}
-        >
-          <Text style={styles.textoBotao}>Hoje</Text>
-        </Pressable>
+        <View style={styles.acoesData}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Consumo do dia anterior"
+            disabled={ocupado}
+            onPress={() => mudarDia(-1)}
+            style={({ pressed }) => [styles.botaoData, pressed && styles.botaoPressionado, ocupado && styles.desabilitado]}
+          >
+            <Feather name="chevron-left" size={18} color={colors.brandDark} aria-hidden />
+            <Text style={styles.textoBotao}>Anterior</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Voltar ao consumo de hoje"
+            disabled={ocupado}
+            onPress={() => {
+              onConsumptionLoaded?.(null, dataIsoDaClinica());
+              setSelecao({});
+            }}
+            style={({ pressed }) => [
+              styles.botaoData,
+              dataExibida !== dataIsoDaClinica() && styles.botaoHoje,
+              pressed && styles.botaoPressionado,
+              ocupado && styles.desabilitado
+            ]}
+          >
+            <Text style={styles.textoBotao}>Hoje</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Consumo do próximo dia"
+            disabled={ocupado}
+            onPress={() => mudarDia(1)}
+            style={({ pressed }) => [styles.botaoData, pressed && styles.botaoPressionado, ocupado && styles.desabilitado]}
+          >
+            <Text style={styles.textoBotao}>Próximo</Text>
+            <Feather name="chevron-right" size={18} color={colors.brandDark} aria-hidden />
+          </Pressable>
+        </View>
       </View>
 
       {carregando ? (
@@ -118,13 +154,16 @@ export function DailyMealsCard({ onChanged, atualizacao = 0 }: { onChanged: () =
         <View style={styles.conteudo}>
           <View style={styles.resumo}>
             <Text style={styles.progressoTexto} aria-live="polite" accessibilityLiveRegion="polite">
-              {consumidas} de {total} {total === 1 ? 'refeição consumida' : 'refeições consumidas'}
+              {dataFutura
+                ? `${total} ${total === 1 ? 'refeição prevista' : 'refeições previstas'}`
+                : `${consumidas} de ${total} ${total === 1 ? 'refeição consumida' : 'refeições consumidas'}`}
             </Text>
-            <View style={styles.trilho} aria-hidden>
+            {!dataFutura && <View style={styles.trilho} aria-hidden>
               <View style={[styles.barra, { width: `${consumidas / total * 100}%` }]} />
-            </View>
+            </View>}
             <Text style={styles.textoSecundario}>
-              {registro.editavel ? 'Marque as refeições que você consumiu.' : 'Histórico de consumo · somente leitura'}
+              {dataFutura ? 'Refeições previstas · somente leitura'
+                : registro.editavel ? 'Marque as refeições que você consumiu.' : 'Histórico de consumo · somente leitura'}
             </Text>
           </View>
           {registro.refeicoes.map(refeicao => (
@@ -144,7 +183,8 @@ export function DailyMealsCard({ onChanged, atualizacao = 0 }: { onChanged: () =
               style={({ pressed }) => [
                 styles.refeicao,
                 refeicao.consumida && styles.refeicaoConsumida,
-                pressed && styles.botaoPressionado
+                !registro.editavel && styles.refeicaoSomenteLeitura,
+                registro.editavel && pressed && styles.botaoPressionado
               ]}
             >
               <View style={styles.dadosRefeicao}>
@@ -153,7 +193,11 @@ export function DailyMealsCard({ onChanged, atualizacao = 0 }: { onChanged: () =
                   {refeicao.horario.slice(0, 5)} · {Math.round(refeicao.totais.kcal)} kcal
                 </Text>
               </View>
-              <View style={[styles.marcador, refeicao.consumida && styles.marcadorAtivo]} aria-hidden>
+              <View style={[
+                styles.marcador,
+                refeicao.consumida && styles.marcadorAtivo,
+                !registro.editavel && refeicao.consumida && styles.marcadorConsumidoSomenteLeitura
+              ]} aria-hidden>
                 {refeicao.consumida && <Feather name="check" size={16} color={colors.white} aria-hidden />}
               </View>
             </Pressable>
@@ -180,16 +224,13 @@ export function DailyMealsCard({ onChanged, atualizacao = 0 }: { onChanged: () =
 
 const styles = StyleSheet.create({
   navegacao: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
     gap: spacing.xs,
     borderRadius: radius.md,
     backgroundColor: colors.subtle,
     padding: spacing.xxs
   },
+  acoesData: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: spacing.xxs },
   data: {
-    flexGrow: 1,
     textAlign: 'center',
     color: colors.text,
     fontFamily: fontFamily.bold,
@@ -247,6 +288,7 @@ const styles = StyleSheet.create({
     padding: spacing.sm
   },
   refeicaoConsumida: { backgroundColor: colors.confirmedBackground, borderColor: colors.brandSoft },
+  refeicaoSomenteLeitura: { backgroundColor: colors.pageAlt, borderColor: colors.border, opacity: 0.75 },
   dadosRefeicao: { flex: 1, minWidth: 0, gap: spacing.xxs },
   nomeRefeicao: { color: colors.text, fontFamily: fontFamily.bold, fontSize: 15, lineHeight: 21 },
   textoSecundario: { color: colors.textSecondary, fontFamily: fontFamily.regular, fontSize: 13, lineHeight: 19 },
@@ -260,6 +302,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center'
   },
   marcadorAtivo: { backgroundColor: colors.brand, borderColor: colors.brand },
+  marcadorConsumidoSomenteLeitura: { backgroundColor: colors.textSecondary, borderColor: colors.textSecondary },
   erro: { backgroundColor: colors.dangerButtonBackground, borderRadius: radius.md, padding: spacing.sm },
   textoErro: { color: colors.dangerText, fontFamily: fontFamily.semibold, fontSize: 14, lineHeight: 21 },
   tentarNovamente: { alignSelf: 'flex-start', paddingHorizontal: 0 }

@@ -27,7 +27,7 @@ public class ConsumoRefeicaoService {
         this.planos = planos; this.consumos = consumos; this.em = em; this.clock = clock;
     }
     public record RefeicaoConsumo(Integer id, String nome, LocalTime horario, boolean consumida, Nutrientes totais) {}
-    public record Diario(LocalDate data, boolean editavel, List<RefeicaoConsumo> refeicoes, Nutrientes totais) {}
+    public record Diario(LocalDate data, boolean editavel, List<RefeicaoConsumo> refeicoes, Nutrientes totais, Nutrientes metas) {}
     public record Marcacao(LocalDate data, Boolean consumida) {}
     public record TotaisDieta(Nutrientes prescrito, Nutrientes consumido) {}
 
@@ -53,15 +53,21 @@ public class ConsumoRefeicaoService {
     public Diario consultar(Paciente paciente, LocalDate data) {
         LocalDate hoje = LocalDate.now(clock);
         LocalDate dia = data == null ? hoje : data;
-        if (dia.isAfter(hoje)) throw new IllegalArgumentException("Não é possível consultar consumo futuro.");
+        var planosDoDia = planos.sobrepostos(paciente.getId(), dia, dia);
+        Nutrientes metas = planosDoDia.stream().findFirst()
+                .map(plano -> new Nutrientes(plano.getMetaCalorias(), plano.getMetaProteina(),
+                        plano.getMetaCarboidratos(), plano.getMetaGordura()))
+                .orElse(null);
         Map<Integer, Refeicao> refeicoesPorId = new HashMap<>();
-        planos.sobrepostos(paciente.getId(), dia, dia).stream()
+        planosDoDia.stream()
                 .flatMap(plano -> plano.getRefeicoes().stream())
                 .filter(refeicao -> refeicao.previstaEm(dia))
                 .forEach(refeicao -> refeicoesPorId.put(refeicao.getId(), refeicao));
         Set<Integer> refeicoesConsumidas = new HashSet<>();
         for (ConsumoRefeicao consumo : consumos.findByPaciente_IdAndData(paciente.getId(), dia)) {
             Refeicao refeicao = consumo.getRefeicao();
+            // Após uma troca, só manter refeições antigas efetivamente consumidas.
+            if (!consumo.isConsumida() && !refeicoesPorId.containsKey(refeicao.getId())) continue;
             refeicoesPorId.put(refeicao.getId(), refeicao);
             if (consumo.isConsumida()) refeicoesConsumidas.add(refeicao.getId());
         }
@@ -71,7 +77,7 @@ public class ConsumoRefeicaoService {
                 .toList();
         Nutrientes totais = refeicoes.stream().filter(RefeicaoConsumo::consumida).map(RefeicaoConsumo::totais)
                 .reduce(Nutrientes.zero(), Nutrientes::somar).arredondar();
-        return new Diario(dia, dia.equals(hoje), refeicoes, totais);
+        return new Diario(dia, dia.equals(hoje), refeicoes, totais, metas);
     }
     @Transactional
     public Diario marcar(Paciente paciente, Integer refeicaoId, Marcacao request) {
@@ -89,6 +95,10 @@ public class ConsumoRefeicaoService {
                             .findFirst().orElseThrow(PlanoNaoEncontradoException::new);
                     return new ConsumoRefeicao(titular, refeicao, request.data());
                 });
+        if (request.consumida() && !consumo.isConsumida()
+                && planos.sobrepostos(titular.getId(), request.data(), request.data()).stream()
+                    .flatMap(p -> p.getRefeicoes().stream()).noneMatch(r -> r.getId().equals(refeicaoId)))
+            throw new PlanoNaoEncontradoException();
         consumo.marcar(request.consumida());
         consumos.saveAndFlush(consumo);
         return consultar(titular, request.data());

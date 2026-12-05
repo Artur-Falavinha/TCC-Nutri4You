@@ -801,6 +801,7 @@ export class DietaComponent implements OnInit {
   }
 
   statusLabel(plano: Plano): string {
+    if (plano.status === 'SUBSTITUIDO' && plano.substituidaEm && !plano.planoSubstitutoId && !plano.rascunhoEdicaoId) return 'Encerrada';
     if (plano.status === 'SUBSTITUIDO') return 'Substituída';
     if (plano.status === 'RASCUNHO') return plano.planoAnteriorId ? 'Rascunho de edição' : 'Rascunho';
     const hoje = this.dataAtualNaClinica();
@@ -923,9 +924,11 @@ export class DietaComponent implements OnInit {
     const fim = [...this.planos, ...(this.planoSelecionado ? [this.planoSelecionado] : [])]
       .filter(plano => plano.id !== this.planoEmEdicaoId
         && (plano.status === 'PUBLICADO' || (plano.status === 'SUBSTITUIDO' && !!plano.substituidaEm))
+        && (!plano.substituidaEm || plano.substituidaEm >= hoje)
         && !!plano.vigenciaInicio && plano.vigenciaInicio <= hoje
         && !!plano.vigenciaFim && plano.vigenciaFim >= hoje)
-      .map(plano => plano.vigenciaFim!).sort().at(-1);
+      .map(plano => plano.substituidaEm && plano.substituidaEm < plano.vigenciaFim!
+        ? plano.substituidaEm : plano.vigenciaFim!).sort().at(-1);
     if (!fim || !dataIsoValida(fim)) return null;
     const data = new Date(`${fim}T12:00:00Z`);
     data.setUTCDate(data.getUTCDate() + 1);

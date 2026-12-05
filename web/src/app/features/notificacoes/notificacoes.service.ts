@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { forkJoin } from 'rxjs';
+import { Observable, catchError, forkJoin, map, of } from 'rxjs';
 import { ApiService } from '../../core/services/api.service';
 
 export type TipoNotificacaoConsulta = 'PRIMEIRA_CONSULTA' | 'ACOMPANHAMENTO' | 'REAGENDAMENTO' | 'CONSULTA';
@@ -21,7 +21,7 @@ export interface NotificacaoRespostaVinculo {
   id: number;
   pacienteId: number;
   pacienteNome: string;
-  tipo: 'ACEITO' | 'RECUSADO';
+  tipo: 'ACEITO' | 'RECUSADO' | 'ENCERRADO';
   criadaEm: string;
 }
 
@@ -35,6 +35,7 @@ export interface NotificacaoResultadoExame {
 }
 
 interface NotificacoesPendentes {
+  falhas?: string[];
   consultas: NotificacaoConsulta[];
   vinculos: NotificacaoVinculo[];
   respostasVinculos: NotificacaoRespostaVinculo[];
@@ -53,11 +54,25 @@ export class NotificacoesService {
   }
   listarResultados() { return this.api.get<NotificacaoResultadoExame[]>(`${this.path}/exames`); }
 
-  listarPendentes() {
+  listarPendentes(anterior?: NotificacoesPendentes): Observable<NotificacoesPendentes> {
+    const capturar = <T>(busca: Observable<T>, dadosAnteriores: T) => busca.pipe(
+      map(dados => ({ dados, erro: null as unknown })),
+      catchError(erro => of({ dados: dadosAnteriores, erro }))
+    );
     return forkJoin({
-      consultas: this.listar(), vinculos: this.listarVinculos(),
-      respostasVinculos: this.listarRespostasVinculos(), resultados: this.listarResultados()
-    });
+      consultas: capturar(this.listar(), anterior?.consultas ?? []),
+      vinculos: capturar(this.listarVinculos(), anterior?.vinculos ?? []),
+      respostasVinculos: capturar(this.listarRespostasVinculos(), anterior?.respostasVinculos ?? []),
+      resultados: capturar(this.listarResultados(), anterior?.resultados ?? [])
+    }).pipe(map(fontes => {
+      const nomes = { consultas: 'consultas', vinculos: 'vínculos', respostasVinculos: 'respostas de vínculos', resultados: 'exames' };
+      const chaves = Object.keys(fontes) as (keyof typeof fontes)[];
+      const falhas = chaves.filter(chave => fontes[chave].erro);
+      if (falhas.length === chaves.length && !anterior) throw fontes[falhas[0]].erro;
+      return { consultas: fontes.consultas.dados, vinculos: fontes.vinculos.dados,
+        respostasVinculos: fontes.respostasVinculos.dados, resultados: fontes.resultados.dados,
+        falhas: falhas.map(chave => nomes[chave]) };
+    }));
   }
 
   contarNaoVistas(usuarioId: number, pendentes: NotificacoesPendentes): number {

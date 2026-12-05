@@ -313,7 +313,7 @@ export function ShoppingListScreen({ navigation }: Props) {
             <View style={styles.sectionIcon} aria-hidden><Feather name="shopping-bag" size={20} color={colors.brand} /></View>
             <Text style={styles.stateTitle} accessibilityRole="header" aria-level={2}>Nenhuma lista de compras disponível</Text>
             <Text style={[styles.bodyText, styles.centered]}>
-              Uma lista será criada a partir da sua dieta ativa quando houver um plano vigente.
+              Aguardando nova prescrição. A lista será disponibilizada quando houver uma dieta ativa.
             </Text>
           </View>
         ) : (

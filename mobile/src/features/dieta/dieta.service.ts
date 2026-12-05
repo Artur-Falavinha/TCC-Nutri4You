@@ -13,7 +13,7 @@ export function getHydrationProgress(): Promise<HydrationProgress> {
   return apiClient.get<HydrationProgress>('/usuarios/me/hidratacao');
 }
 
-export function addWater(quantidadeMl = 250): Promise<HydrationProgress> {
+export function addWater(quantidadeMl: number): Promise<HydrationProgress> {
   if (!Number.isInteger(quantidadeMl) || quantidadeMl <= 0 || quantidadeMl > 1000) {
     throw new Error('A quantidade de água deve ficar entre 1 e 1000 ml.');
   }

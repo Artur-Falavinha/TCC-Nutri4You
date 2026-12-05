@@ -27,6 +27,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'HorariosDisponiveis'>;
 
 export function AvailableSlotsScreen({ navigation, route }: Props) {
   const { nutricionistaId, data, consultaId, versao } = route.params ?? {};
+  const [agora, setAgora] = useState(Date.now);
   const hoje = dataIsoDaClinica();
   const reagendamento = consultaId !== undefined;
   const rotaValida = Number.isSafeInteger(nutricionistaId) && nutricionistaId > 0
@@ -81,6 +82,15 @@ export function AvailableSlotsScreen({ navigation, route }: Props) {
     return () => { ativa = false; };
   }, [nutricionistaId, dataSelecionada, consultaId, rotaValida, tentativa]);
 
+  useEffect(() => {
+    const relogio = setInterval(() => {
+      const atual = Date.now();
+      setAgora(atual);
+      setHorario(anterior => anterior && Date.parse(anterior + '-03:00') > atual ? anterior : undefined);
+    }, 1000);
+    return () => clearInterval(relogio);
+  }, []);
+
   const mudarData = (novaData: string) => {
     setCalendarioAberto(false);
     if (novaData === dataSelecionada) return;
@@ -93,6 +103,12 @@ export function AvailableSlotsScreen({ navigation, route }: Props) {
 
   const enviar = async () => {
     if (!horario || !rotaValida || travaEnvio.current) return;
+    if (Date.parse(horario + '-03:00') <= Date.now()) {
+      setHorario(undefined);
+      setTentativa(valor => valor + 1);
+      toast.aviso('Esse horário já passou. Escolha outro horário.');
+      return;
+    }
     travaEnvio.current = true;
     setEnviando(true);
     try {
@@ -103,6 +119,14 @@ export function AvailableSlotsScreen({ navigation, route }: Props) {
       rolagem.current?.scrollTo({ y: 0, animated: false });
       toast.sucesso(reagendamento ? 'Solicitação de reagendamento enviada.' : 'Solicitação de consulta enviada.');
     } catch (falha) {
+      if (falha instanceof ApiError && falha.status === 409 && reagendamento) {
+        navigation.popTo('Agenda');
+      } else {
+        setHorario(undefined);
+        setDisponibilidade(undefined);
+        setCarregando(true);
+        setTentativa(valor => valor + 1);
+      }
       toast.erro(falha instanceof ApiError ? falha.message : 'Não foi possível enviar a solicitação.');
     } finally {
       travaEnvio.current = false;
@@ -115,8 +139,10 @@ export function AvailableSlotsScreen({ navigation, route }: Props) {
   const foto = useFotoNutricionistaNaAgenda(rotaValida && nome ? nutricionistaId : null);
   const duracao = disponibilidade?.duracaoMinutos ?? 45;
   const escolherData = calendarioAberto || !dataSelecionada;
-  const periodos = groupSlotsByPeriod(disponibilidade?.horarios ?? []);
-  const temHorarios = !!(disponibilidade?.horarios.length);
+  const horariosValidos = (disponibilidade?.horarios ?? [])
+    .filter(item => Date.parse(item + '-03:00') > agora);
+  const periodos = groupSlotsByPeriod(horariosValidos);
+  const temHorarios = horariosValidos.length > 0;
   const titulo = solicitacao ? 'Acompanhe o pedido' : reagendamento ? 'Reagendar consulta' : 'Agendar consulta';
 
   const voltarAgenda = (
@@ -250,7 +276,7 @@ export function AvailableSlotsScreen({ navigation, route }: Props) {
                 <Text style={styles.dataTexto}>{formatarDataCivil(dataSelecionada)} · {timeRangeLabel(horario, duracao)}</Text>
                 <Text style={styles.descricao}>
                   {profissional?.vinculado === false && !reagendamento
-                    ? 'O nutricionista precisa aceitar a consulta para confirmar o horário e criar o vínculo.'
+                    ? 'O nutricionista precisa aceitar a consulta para confirmar o horário e criar o vínculo. Ao aceitar, dietas vigentes e futuras de outros profissionais serão encerradas. Você aguardará uma nova prescrição; o histórico e os consumos serão preservados.'
                     : 'O horário depende da confirmação do nutricionista.'}
                 </Text>
               </View>

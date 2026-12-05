@@ -8,7 +8,7 @@ import type { Appointment } from '../appointments/appointments.models';
 import { listAppointments } from '../appointments/appointments.service';
 import { chaveLembrete, selecionarLembretes } from './lembretes';
 import { gravarVistas, lerVistas } from './leitura-storage';
-import { chaveAviso, listarAvisosConsulta, listarAvisosExames, listarAvisosPlanos, type AvisoPaciente } from './notificacoes.service';
+import { chaveAviso, listarAvisosConsulta, listarAvisosExames, listarAvisosPlanos, listarAvisosVinculos, type AvisoPaciente, type AvisoConsulta, type AvisoExame, type AvisoPlanoAlimentar, type AvisoVinculo } from './notificacoes.service';
 
 interface Sessao {
   token: string;
@@ -28,6 +28,7 @@ interface DadosNotificacoes {
 type Modo = 'abertura' | 'gesto' | 'silencioso';
 
 interface EstadoNotificacoes extends DadosNotificacoes {
+  aviso: string;
   carregando: boolean;
   atualizando: boolean;
   erro: string;
@@ -39,19 +40,35 @@ const mensagemErro = 'Não foi possível carregar suas notificações. Tente nov
 const rotasPublicas = new Set<keyof RootStackParamList>(['Login', 'CriarConta', 'Health']);
 const ContextoNotificacoes = createContext<EstadoNotificacoes | null>(null);
 
+function fontesVazias() {
+  return { consultas: [] as Appointment[], avisosConsultas: [] as AvisoConsulta[],
+    avisosPlanos: [] as AvisoPlanoAlimentar[], avisosExames: [] as AvisoExame[],
+    avisosVinculos: [] as AvisoVinculo[], solicitacoesVinculo: [] as SolicitacaoVinculo[] };
+}
+
+function resultadoOuAnterior<T>(resultado: PromiseSettledResult<T>, anterior: T): T {
+  return resultado.status === 'fulfilled' ? resultado.value : anterior;
+}
+
 export function NotificacoesProvider({ children, rota }: PropsWithChildren<{ rota?: keyof RootStackParamList }>) {
   const [dados, setDados] = useState(inicial);
   const [carregando, setCarregando] = useState(true);
   const [atualizando, setAtualizando] = useState(false);
   const [erro, setErro] = useState('');
+  const [aviso, setAviso] = useState('');
+  const fontes = useRef(fontesVazias());
+  const houveCarga = useRef(false);
   const sessaoAtual = useRef<Sessao | null>(null);
   const revisao = useRef(0);
+  const requisicaoEmAndamento = useRef<number | null>(null);
   const rotaAtiva = rota !== undefined && !rotasPublicas.has(rota);
   const telaAberta = rota === 'Notificacoes';
   const invalidar = useCallback(() => { revisao.current++; }, []);
 
   const carregar = useCallback(async (modo: Modo) => {
+    if (requisicaoEmAndamento.current === revisao.current) return;
     const requisicao = ++revisao.current;
+    requisicaoEmAndamento.current = requisicao;
     const vigente = () => revisao.current === requisicao;
     if (modo !== 'silencioso') {
       setCarregando(modo === 'abertura');
@@ -64,6 +81,9 @@ export function NotificacoesProvider({ children, rota }: PropsWithChildren<{ rot
       if (!vigente()) return;
       if (!token) {
         sessaoAtual.current = null;
+        fontes.current = fontesVazias();
+        houveCarga.current = false;
+        setAviso('');
         setDados(inicial);
         if (telaAberta) setErro(mensagemErro);
         return;
@@ -72,6 +92,9 @@ export function NotificacoesProvider({ children, rota }: PropsWithChildren<{ rot
       let sessao = sessaoAtual.current;
       if (sessao?.token !== token) {
         setDados(inicial);
+        fontes.current = fontesVazias();
+        houveCarga.current = false;
+        setAviso('');
         const { id, nome } = await carregarPerfil();
         const vistas = await lerVistas(id);
         if (!vigente()) return;
@@ -79,11 +102,25 @@ export function NotificacoesProvider({ children, rota }: PropsWithChildren<{ rot
         sessaoAtual.current = sessao;
       }
 
-      const [consultas, avisosConsultas, avisosPlanos, avisosExames, solicitacoesVinculo] = await Promise.all([
-        listAppointments(), listarAvisosConsulta(), listarAvisosPlanos(), listarAvisosExames(), listarSolicitacoesVinculo()
+      const resultados = await Promise.allSettled([
+        listAppointments(), listarAvisosConsulta(), listarAvisosPlanos(), listarAvisosExames(), listarAvisosVinculos(), listarSolicitacoesVinculo()
       ]);
       if (!vigente()) return;
-      const avisos = [...avisosConsultas, ...avisosPlanos, ...avisosExames]
+      const categorias = ['agenda', 'avisos de consultas', 'planos', 'exames', 'vínculos', 'convites'];
+      const falhas = categorias.filter((_, indice) => resultados[indice].status === 'rejected');
+      if (falhas.length === categorias.length && !houveCarga.current) throw new Error(mensagemErro);
+      fontes.current = {
+        consultas: resultadoOuAnterior(resultados[0], fontes.current.consultas),
+        avisosConsultas: resultadoOuAnterior(resultados[1], fontes.current.avisosConsultas),
+        avisosPlanos: resultadoOuAnterior(resultados[2], fontes.current.avisosPlanos),
+        avisosExames: resultadoOuAnterior(resultados[3], fontes.current.avisosExames),
+        avisosVinculos: resultadoOuAnterior(resultados[4], fontes.current.avisosVinculos),
+        solicitacoesVinculo: resultadoOuAnterior(resultados[5], fontes.current.solicitacoesVinculo)
+      };
+      houveCarga.current = true;
+      setAviso(falhas.length ? `Não foi possível atualizar: ${falhas.join(', ')}. Uma nova tentativa será feita automaticamente.` : '');
+      const { consultas, avisosConsultas, avisosPlanos, avisosExames, avisosVinculos, solicitacoesVinculo } = fontes.current;
+      const avisos = [...avisosConsultas, ...avisosPlanos, ...avisosExames, ...avisosVinculos]
         .sort((a, b) => Date.parse(b.criadaEm) - Date.parse(a.criadaEm))
         .slice(0, 50);
       const statusNotificados = new Set(avisosConsultas.map(({ consultaId, tipo }) =>
@@ -103,6 +140,7 @@ export function NotificacoesProvider({ children, rota }: PropsWithChildren<{ rot
     } catch {
       if (vigente() && modo !== 'silencioso') setErro(mensagemErro);
     } finally {
+      if (requisicaoEmAndamento.current === requisicao) requisicaoEmAndamento.current = null;
       if (vigente()) {
         setCarregando(false);
         setAtualizando(false);
@@ -120,7 +158,7 @@ export function NotificacoesProvider({ children, rota }: PropsWithChildren<{ rot
     });
     const intervalo = setInterval(() => {
       if (AppState.currentState === 'active') void carregar('silencioso');
-    }, 30_000);
+    }, telaAberta ? 5_000 : 30_000);
     return () => {
       invalidar();
       retomada.remove();
@@ -129,8 +167,8 @@ export function NotificacoesProvider({ children, rota }: PropsWithChildren<{ rot
   }, [rota, rotaAtiva, telaAberta, carregar, invalidar]);
 
   const valor = useMemo(() => ({
-    ...(rotaAtiva ? dados : inicial), carregando, atualizando, erro, carregar
-  }), [rotaAtiva, dados, carregando, atualizando, erro, carregar]);
+    ...(rotaAtiva ? dados : inicial), carregando, atualizando, erro, aviso, carregar
+  }), [rotaAtiva, dados, carregando, atualizando, erro, aviso, carregar]);
 
   return <ContextoNotificacoes.Provider value={valor}>{children}</ContextoNotificacoes.Provider>;
 }
