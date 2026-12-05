@@ -12,7 +12,7 @@ import { ExpandableDetails } from '../components/ExpandableDetails';
 
 jest.mock('../../../features/dieta/dieta.service', () => ({
   getActiveMealPlan: jest.fn(),
-  addWater: jest.fn().mockImplementation(async () => ({ data: jest.requireActual('../../../core/utils/date-mask.util').dataIsoDaClinica(), consumidoMl: 250, metaMl: 2500 })),
+  addWater: jest.fn().mockImplementation(async (ml: number) => ({ data: jest.requireActual('../../../core/utils/date-mask.util').dataIsoDaClinica(), consumidoMl: ml, metaMl: 2500 })),
   getHydrationProgress: jest.fn().mockResolvedValue({ data: '2026-11-05', consumidoMl: 0, metaMl: 2500 })
 }));
 
@@ -127,7 +127,34 @@ function renderedText(tree: renderer.ReactTestRenderer): string {
     .join('\n');
 }
 
+function abrirRegistroAgua(tree: renderer.ReactTestRenderer) {
+  act(() => tree.root.findByProps({ testID: 'hydration-open-button' }).props.onPress());
+}
+
 describe('MealPlanScreen', () => {
+  it.each(['android', 'ios', 'web'] as const)('abre a entrada de água separada da dieta em %s e permite cancelar sem registrar', async plataforma => {
+    jest.replaceProperty(RN.Platform, 'OS', plataforma);
+    const tree = await renderPlan(null);
+    expect(tree.root.findAllByProps({ testID: 'hydration-amount-input' })).toHaveLength(0);
+    abrirRegistroAgua(tree);
+    const modal = tree.root.findByType(Modal);
+    expect(modal.props.presentationStyle).toBe('overFullScreen');
+    expect(modal.props.transparent).toBe(true);
+    const ajuste = tree.root.findByType(RN.KeyboardAvoidingView);
+    expect(ajuste.props.enabled).toBe(plataforma === 'ios');
+    const campo = tree.root.findByProps({ testID: 'hydration-amount-input' });
+    expect(campo.props.keyboardType).toBe('number-pad');
+    expect(campo.props.inputMode).toBe('numeric');
+    act(() => campo.props.onChangeText('350'));
+    act(() => modal.props.onRequestClose());
+    expect(tree.root.findAllByType(Modal)).toHaveLength(0);
+    expect(addWater).not.toHaveBeenCalled();
+    abrirRegistroAgua(tree);
+    expect(tree.root.findByProps({ testID: 'hydration-amount-input' }).props.value).toBe('350');
+    act(() => tree.root.findByProps({ testID: 'hydration-close-button' }).props.onPress());
+    expect(tree.root.findAllByType(Modal)).toHaveLength(0);
+  });
+
   it('informa que o paciente aguarda nova prescrição quando não há dieta vigente', async () => {
     const tree = await renderPlan(null);
     expect(renderedText(tree)).toContain('Aguardando nova prescrição');
@@ -339,12 +366,57 @@ describe('MealPlanScreen', () => {
     expect(tree.root.findAllByProps({ testID: 'meal-card-6' })).toHaveLength(0);
     expect(tree.root.findByProps({ testID: 'meal-card-7' })).toBeTruthy();
 
+    abrirRegistroAgua(tree);
+    act(() => tree.root.findByProps({ testID: 'hydration-amount-input' }).props.onChangeText('375'));
     await act(async () => {
+      tree.root.findByProps({ testID: 'hydration-add-button' }).props.onPress();
       tree.root.findByProps({ testID: 'hydration-add-button' }).props.onPress();
     });
     expect(addWater).toHaveBeenCalledTimes(1);
-    expect(renderedText(tree)).toContain('0.3L de 2.5L atingidos');
+    expect(addWater).toHaveBeenCalledWith(375);
+    expect(renderedText(tree)).toContain('0,375 L registrados de 2,5 L estimados');
+    expect(tree.root.findAllByType(Modal)).toHaveLength(0);
+    abrirRegistroAgua(tree);
+    expect(tree.root.findByProps({ testID: 'hydration-amount-input' }).props.value).toBe('');
+    expect(tree.root.findByProps({ testID: 'hydration-amount-input' }).props.keyboardType).toBe('number-pad');
+    expect(tree.root.findByProps({ testID: 'hydration-amount-input' }).props.inputMode).toBe('numeric');
     act(() => tree.unmount());
+  });
+
+  it.each(['', '0', '-50', '1.5', '1001', 'abc'])('não envia quantidade inválida: %s', async valor => {
+    const tree = await renderPlan(mealPlan());
+    abrirRegistroAgua(tree);
+    act(() => tree.root.findByProps({ testID: 'hydration-amount-input' }).props.onChangeText(valor));
+    await act(async () => tree.root.findByProps({ testID: 'hydration-add-button' }).props.onPress());
+    expect(addWater).not.toHaveBeenCalled();
+    expect(renderedText(tree)).toContain('Informe uma quantidade inteira entre 1 e 1000 ml.');
+  });
+
+  it('mantém a quantidade digitada se o registro falhar', async () => {
+    const tree = await renderPlan(mealPlan());
+    abrirRegistroAgua(tree);
+    (addWater as jest.Mock).mockRejectedValueOnce(new Error('Sem conexão'));
+    act(() => tree.root.findByProps({ testID: 'hydration-amount-input' }).props.onChangeText('400'));
+    await act(async () => tree.root.findByProps({ testID: 'hydration-add-button' }).props.onPress());
+    expect(tree.root.findByProps({ testID: 'hydration-amount-input' }).props.value).toBe('400');
+    expect(renderedText(tree)).toContain('Não foi possível registrar a água.');
+    expect(tree.root.findByType(Modal)).toBeTruthy();
+  });
+
+  it('permite hidratação sem dieta e informa quando falta peso para a meta', async () => {
+    (getHydrationProgress as jest.Mock).mockResolvedValueOnce({ data: dataIsoDaClinica(), consumidoMl: 0, metaMl: 0 });
+    const tree = await renderPlan(null);
+    expect(renderedText(tree)).toContain('Sem peso avaliado para estimar a meta.');
+    abrirRegistroAgua(tree);
+    act(() => tree.root.findByProps({ testID: 'hydration-amount-input' }).props.onChangeText('600'));
+    await act(async () => tree.root.findByProps({ testID: 'hydration-add-button' }).props.onPress());
+    expect(addWater).toHaveBeenCalledWith(600);
+  });
+
+  it('converte o resumo para litros com vírgula decimal', async () => {
+    (getHydrationProgress as jest.Mock).mockResolvedValueOnce({ data: dataIsoDaClinica(), consumidoMl: 1400, metaMl: 2538 });
+    const tree = await renderPlan(null);
+    expect(renderedText(tree)).toContain('1,4 L registrados de 2,538 L estimados');
   });
 
   it('adapta o layout responsivamente entre telas compactas (390px) e largas (768px)', async () => {

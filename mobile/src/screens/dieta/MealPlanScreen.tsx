@@ -6,6 +6,8 @@ import { useCallback, useRef, useState, type ComponentRef } from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
+  Keyboard,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -76,6 +78,10 @@ function errorMessage(error: unknown): string {
   return error instanceof ApiError
     ? error.message
     : 'Não foi possível carregar sua dieta. Tente novamente.';
+}
+
+function formatLiters(ml: number): string {
+  return `${(ml / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 3 })} L`;
 }
 
 function MealCategoryIcon({ mealName }: { mealName: string }) {
@@ -236,6 +242,11 @@ export function MealPlanScreen({ navigation }: Props) {
   const [hydration, setHydration] = useState<HydrationProgress | null>(null);
   const [hydrationError, setHydrationError] = useState('');
   const [savingWater, setSavingWater] = useState(false);
+  const [waterAmount, setWaterAmount] = useState('');
+  const waterSending = useRef(false);
+  const [waterEditorOpen, setWaterEditorOpen] = useState(false);
+  const [waterError, setWaterError] = useState('');
+  const waterInputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const { executar } = useCargaVigente();
   const revisaoAgua = useRef(0);
 
@@ -267,19 +278,35 @@ export function MealPlanScreen({ navigation }: Props) {
   useAtualizacaoDieta(recarregarPlano);
 
   const registrarAgua = async () => {
-    if (!hydration || savingWater) return;
+    if (!hydration || waterSending.current) return;
+    const quantidadeMl = Number(waterAmount.trim());
+    if (!/^\d+$/.test(waterAmount.trim()) || quantidadeMl < 1 || quantidadeMl > 1000) {
+      setWaterError('Informe uma quantidade inteira entre 1 e 1000 ml.');
+      return;
+    }
+    waterSending.current = true;
     setSavingWater(true);
-    setHydrationError('');
+    setWaterError('');
     try {
-      const agua = await addWater();
+      const agua = await addWater(quantidadeMl);
       revisaoAgua.current += 1;
       if (diaClinica.current === agua.data) setHydration(agua);
+      setWaterAmount('');
+      Keyboard.dismiss();
+      setWaterEditorOpen(false);
       toast.sucesso('Consumo de água registrado.');
     } catch (failure) {
-      toast.erro(failure instanceof ApiError ? failure.message : 'Não foi possível registrar a água.');
+      setWaterError(failure instanceof ApiError ? failure.message : 'Não foi possível registrar a água.');
     } finally {
+      waterSending.current = false;
       setSavingWater(false);
     }
+  };
+
+  const fecharRegistroAgua = () => {
+    if (waterSending.current) return;
+    Keyboard.dismiss();
+    setWaterEditorOpen(false);
   };
 
   const signOut = async () => {
@@ -357,6 +384,7 @@ export function MealPlanScreen({ navigation }: Props) {
       />
 
       <ScrollView
+        keyboardShouldPersistTaps="handled"
         style={styles.scroll}
         contentContainerStyle={[styles.content, { paddingHorizontal: recuoHorizontal, maxWidth: wide ? 760 : 560 }]}
         refreshControl={
@@ -555,6 +583,9 @@ export function MealPlanScreen({ navigation }: Props) {
               </View>
             ) : null}
 
+          </View>
+        )}
+
             <View style={styles.hydrationCard} testID="hydration-tracker-card">
               <View style={styles.hydrationTopRow}>
                 <View style={styles.hydrationIconCircle}>
@@ -564,11 +595,16 @@ export function MealPlanScreen({ navigation }: Props) {
                   <Text style={styles.hydrationTitle} accessibilityRole="header" aria-level={2}>Hidratação</Text>
                   <Text style={styles.hydrationSubtitle}>
                     {hydration
-                      ? `${(hydration.consumidoMl / 1000).toFixed(1)}L de ${(hydration.metaMl / 1000).toFixed(1)}L atingidos`
+                      ? `${formatLiters(hydration.consumidoMl)} registrados${hydration.metaMl > 0 ? ` de ${formatLiters(hydration.metaMl)} estimados` : ''}`
                       : 'Registro de hidratação indisponível'}
                   </Text>
                 </View>
               </View>
+              {hydration && <Text style={styles.hydrationSubtitle}>
+                {hydration.metaMl > 0
+                  ? 'Meta estimada: 35 ml/kg, com base no último peso avaliado. Confirme a orientação com seu nutricionista.'
+                  : 'Sem peso avaliado para estimar a meta. Você pode registrar seu consumo normalmente.'}
+              </Text>}
               {hydrationError ? (
                 <Text style={styles.errorText} accessibilityRole="alert">{hydrationError}</Text>
               ) : null}
@@ -592,23 +628,77 @@ export function MealPlanScreen({ navigation }: Props) {
                   styles.primaryButton, styles.hydrationButton,
                   (!hydration || savingWater) && styles.hydrationButtonDisabled, pressed && styles.pressed
                 ]}
-                onPress={() => void registrarAgua()}
+                onPress={() => { setWaterError(''); setWaterEditorOpen(true); }}
                 disabled={!hydration || savingWater}
                 accessibilityRole="button"
-                accessibilityState={{ disabled: !hydration || savingWater, busy: savingWater }}
-                accessibilityLabel="Adicionar Água"
-                testID="hydration-add-button"
+                accessibilityState={{ disabled: !hydration || savingWater }}
+                accessibilityLabel="Adicionar água"
+                testID="hydration-open-button"
               >
-                {savingWater ? (
-                  <ActivityIndicator color={colors.white} />
-                ) : (
-                  <Text style={styles.primaryButtonText}>+ Adicionar Água</Text>
-                )}
+                <Text style={styles.primaryButtonText}>Adicionar água</Text>
               </Pressable>
             </View>
-          </View>
-        )}
       </ScrollView>
+
+      {waterEditorOpen ? <Modal
+        visible
+        transparent
+        presentationStyle="overFullScreen"
+        animationType="none"
+        supportedOrientations={['portrait', 'portrait-upside-down', 'landscape']}
+        onRequestClose={fecharRegistroAgua}
+        onShow={() => waterInputRef.current?.focus()}
+        aria-labelledby="hydration-entry-title"
+        testID="hydration-entry-modal"
+      >
+        <SafeAreaView style={styles.waterEditorBackdrop}>
+          <KeyboardAvoidingView style={styles.waterEditorLayout} enabled={Platform.OS === 'ios'} behavior="padding">
+            <View style={styles.waterEditorCard} accessibilityViewIsModal testID="hydration-entry-card">
+            <ScrollView style={styles.modalScroll} contentContainerStyle={styles.waterEditorContent} keyboardShouldPersistTaps="handled">
+              <View style={styles.modalHeader}>
+                <Text nativeID="hydration-entry-title" style={styles.modalTitle} accessibilityRole="header">Registrar água</Text>
+                <Pressable
+                  style={styles.modalCloseBtn}
+                  onPress={fecharRegistroAgua}
+                  disabled={savingWater}
+                  accessibilityRole="button"
+                  accessibilityLabel="Fechar registro de água"
+                  testID="hydration-close-button"
+                >
+                  <Feather name="x" size={22} color={colors.brandDeep} aria-hidden />
+                </Pressable>
+              </View>
+              <Text style={styles.hydrationSubtitle}>Quanto de água você tomou? (ml)</Text>
+              <TextInput
+                ref={waterInputRef}
+                style={styles.hydrationInput}
+                value={waterAmount}
+                onChangeText={setWaterAmount}
+                keyboardType="number-pad"
+                inputMode="numeric"
+                placeholder="Ex.: 300"
+                placeholderTextColor={colors.textSecondary}
+                editable={!savingWater}
+                accessibilityLabel="Quantidade de água em mililitros"
+                testID="hydration-amount-input"
+              />
+              {waterError ? <Text style={styles.errorText} accessibilityRole="alert">{waterError}</Text> : null}
+              <Pressable
+                style={({ pressed }) => [styles.primaryButton, savingWater && styles.hydrationButtonDisabled, pressed && styles.pressed]}
+                onPress={() => void registrarAgua()}
+                disabled={savingWater}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: savingWater, busy: savingWater }}
+                accessibilityLabel="Registrar água"
+                testID="hydration-add-button"
+              >
+                {savingWater ? <ActivityIndicator color={colors.white} /> : <Text style={styles.primaryButtonText}>Registrar água</Text>}
+              </Pressable>
+            </ScrollView>
+            </View>
+          </KeyboardAvoidingView>
+        </SafeAreaView>
+      </Modal> : null}
 
       {swapItem?.substitutos?.length ? <Modal
         visible
@@ -786,6 +876,20 @@ const styles = StyleSheet.create({
   hydrationProgressTrack: { height: 8, backgroundColor: colors.border, borderRadius: radius.pill, overflow: 'hidden' },
   hydrationProgressFill: { height: '100%', backgroundColor: colors.brand, borderRadius: radius.pill },
   hydrationButton: { alignSelf: 'stretch' },
+  waterEditorBackdrop: { flex: 1, backgroundColor: colors.overlay },
+  waterEditorLayout: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.md },
+  waterEditorCard: {
+    width: '100%', maxWidth: 420, maxHeight: '100%', flexShrink: 1,
+    backgroundColor: colors.card, borderRadius: radius.xl,
+    borderWidth: 1, borderColor: colors.border, ...shadows.card
+  },
+  waterEditorContent: {
+    padding: spacing.md, gap: spacing.sm
+  },
+  hydrationInput: {
+    borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm,
+    padding: spacing.sm, minHeight: 48, color: colors.text, fontFamily: fontFamily.regular
+  },
   hydrationButtonDisabled: { opacity: 0.56 },
   modalBackdrop: {
     flex: 1, backgroundColor: colors.overlay, alignItems: 'center', justifyContent: 'center', padding: spacing.md
