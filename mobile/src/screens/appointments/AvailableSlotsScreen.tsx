@@ -276,7 +276,7 @@ export function AvailableSlotsScreen({ navigation, route }: Props) {
                 <Text style={styles.dataTexto}>{formatarDataCivil(dataSelecionada)} · {timeRangeLabel(horario, duracao)}</Text>
                 <Text style={styles.descricao}>
                   {profissional?.vinculado === false && !reagendamento
-                    ? 'O nutricionista precisa aceitar a consulta para confirmar o horário e criar o vínculo.'
+                    ? 'O nutricionista precisa aceitar a consulta para confirmar o horário e criar o vínculo. Ao aceitar, dietas vigentes e futuras de outros profissionais serão encerradas. Você aguardará uma nova prescrição; o histórico e os consumos serão preservados.'
                     : 'O horário depende da confirmação do nutricionista.'}
                 </Text>
               </View>

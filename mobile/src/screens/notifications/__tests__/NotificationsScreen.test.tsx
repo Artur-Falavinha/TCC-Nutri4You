@@ -106,6 +106,10 @@ describe('NotificationsScreen', () => {
       .find(item => item.props.accessibilityLabel === rotulo)!;
     await act(async () => botao.props.onPress());
     expect(decidirSolicitacaoVinculo).not.toHaveBeenCalled();
+    if (aceitar) {
+      expect(tree.root.findByType(DialogoConfirmacao).props.descricao).toContain('Dietas vigentes e futuras');
+      expect(tree.root.findByType(DialogoConfirmacao).props.descricao).toContain('sem dieta ativa');
+    }
     jest.mocked(listarSolicitacoesVinculo).mockResolvedValue([]);
     await act(async () => tree.root.findByType(DialogoConfirmacao).props.acoes[1].executar());
     expect(decidirSolicitacaoVinculo).toHaveBeenCalledWith(convite, aceitar);

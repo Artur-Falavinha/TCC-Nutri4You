@@ -34,6 +34,7 @@ public class GestaoPacienteService {
     private final NotificacaoAgendaEmailService notificacoesEmail;
     private final NotificacaoConsultaPacienteService notificacoesPaciente;
     private final NotificacaoRespostaVinculoRepository avisosVinculo;
+    private final EncerramentoDietaService dietas;
 
     public GestaoPacienteService(
             PacienteRepository pacienteRepository,
@@ -43,7 +44,8 @@ public class GestaoPacienteService {
             Clock clock,
             NotificacaoAgendaEmailService notificacoesEmail,
             NotificacaoConsultaPacienteService notificacoesPaciente,
-            NotificacaoRespostaVinculoRepository avisosVinculo) {
+            NotificacaoRespostaVinculoRepository avisosVinculo,
+            EncerramentoDietaService dietas) {
         this.pacienteRepository = pacienteRepository;
         this.relacaoClinicaRepository = relacaoClinicaRepository;
         this.consultaRepository = consultaRepository;
@@ -52,6 +54,7 @@ public class GestaoPacienteService {
         this.notificacoesEmail = notificacoesEmail;
         this.notificacoesPaciente = notificacoesPaciente;
         this.avisosVinculo = avisosVinculo;
+        this.dietas = dietas;
     }
 
     @Transactional(readOnly = true)
@@ -161,6 +164,7 @@ public class GestaoPacienteService {
                 .orElseGet(() -> RelacaoClinica.criarSolicitacao(
                         consulta.getPaciente(), consulta.getNutricionista()));
         if (relacao.getStatus() != StatusRelacaoClinica.ATIVA) {
+            dietas.aoAtivarVinculo(pacienteId, nutricionistaId);
             relacao.reativar();
             relacaoClinicaRepository.save(relacao);
         }

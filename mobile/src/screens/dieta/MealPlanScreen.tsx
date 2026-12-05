@@ -433,9 +433,9 @@ export function MealPlanScreen({ navigation }: Props) {
         ) : error && !plan ? null : !plan ? (
           <View style={styles.stateCard} testID="meal-plan-empty">
             <View style={styles.sectionIcon}><Feather name="file-text" size={20} color={colors.brand} aria-hidden /></View>
-            <Text style={styles.stateTitle} accessibilityRole="header">Nenhuma dieta ativa</Text>
+            <Text style={styles.stateTitle} accessibilityRole="header">Aguardando nova prescrição</Text>
             <Text style={[styles.bodyText, styles.centered]}>
-              Um plano publicado e dentro da vigência aparecerá aqui.
+              Você está sem dieta ativa. A nova prescrição aparecerá aqui quando seu nutricionista publicar um plano vigente.
             </Text>
           </View>
         ) : (

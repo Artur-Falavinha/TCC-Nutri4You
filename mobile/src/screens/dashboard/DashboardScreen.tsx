@@ -197,7 +197,7 @@ export function DashboardScreen({ navigation }: Props) {
             dataHora={dados?.proximaConsulta?.dataHora}
             abrirAgenda={() => navigation.navigate('Agenda')}
           />
-          <PersonalDietCard abrirDieta={() => navigation.navigate('Dieta')} />
+          <PersonalDietCard aguardando={!dados?.dietaAtiva} abrirDieta={() => navigation.navigate('Dieta')} />
         </ScrollView>
       )}
     </SafeAreaView>

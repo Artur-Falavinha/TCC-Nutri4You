@@ -29,15 +29,18 @@ public class SolicitacaoVinculoService {
     private final NutricionistaRepository nutricionistas;
     private final NotificacaoRespostaVinculoRepository notificacoesRespostas;
     private final Clock clock;
+    private final EncerramentoDietaService dietas;
 
     public SolicitacaoVinculoService(RelacaoClinicaRepository relacoes, PacienteRepository pacientes,
                                     NutricionistaRepository nutricionistas,
-                                    NotificacaoRespostaVinculoRepository notificacoesRespostas, Clock clock) {
+                                    NotificacaoRespostaVinculoRepository notificacoesRespostas, Clock clock,
+                                    EncerramentoDietaService dietas) {
         this.relacoes = relacoes;
         this.pacientes = pacientes;
         this.nutricionistas = nutricionistas;
         this.notificacoesRespostas = notificacoesRespostas;
         this.clock = clock;
+        this.dietas = dietas;
     }
 
     public record Profissional(Integer id, String nome) {}
@@ -137,6 +140,7 @@ public class SolicitacaoVinculoService {
             relacoes.flush();
         } else {
             exigirSemVinculo(relacao.getPaciente().getId());
+            dietas.aoAtivarVinculo(relacao.getPaciente().getId(), relacao.getNutricionista().getId());
             relacao.reativar();
         }
         relacoes.flush();

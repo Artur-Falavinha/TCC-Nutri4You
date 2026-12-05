@@ -66,6 +66,8 @@ public class ConsumoRefeicaoService {
         Set<Integer> refeicoesConsumidas = new HashSet<>();
         for (ConsumoRefeicao consumo : consumos.findByPaciente_IdAndData(paciente.getId(), dia)) {
             Refeicao refeicao = consumo.getRefeicao();
+            // Após uma troca, só manter refeições antigas efetivamente consumidas.
+            if (!consumo.isConsumida() && !refeicoesPorId.containsKey(refeicao.getId())) continue;
             refeicoesPorId.put(refeicao.getId(), refeicao);
             if (consumo.isConsumida()) refeicoesConsumidas.add(refeicao.getId());
         }
@@ -93,6 +95,10 @@ public class ConsumoRefeicaoService {
                             .findFirst().orElseThrow(PlanoNaoEncontradoException::new);
                     return new ConsumoRefeicao(titular, refeicao, request.data());
                 });
+        if (request.consumida() && !consumo.isConsumida()
+                && planos.sobrepostos(titular.getId(), request.data(), request.data()).stream()
+                    .flatMap(p -> p.getRefeicoes().stream()).noneMatch(r -> r.getId().equals(refeicaoId)))
+            throw new PlanoNaoEncontradoException();
         consumo.marcar(request.consumida());
         consumos.saveAndFlush(consumo);
         return consultar(titular, request.data());

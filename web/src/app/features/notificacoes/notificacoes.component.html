@@ -148,7 +148,7 @@
     @let horario = (pedido.item.dataHora | dataHoraClinica);
     @let detalhes = pedido.item.pacienteNome + ' solicitou o horário de ' + horario + '. ';
     @let consequencia = pedido.aceitar
-      ? (pedido.item.avulsa ? 'A confirmação também ativa o vínculo com o paciente.' : 'O horário será confirmado na agenda.')
+      ? (pedido.item.avulsa ? 'A confirmação também ativa o vínculo com o paciente e encerra as dietas vigentes e futuras de outros profissionais. O paciente aguardará uma nova prescrição.' : 'O horário será confirmado na agenda.')
       : 'A solicitação será recusada.';
     <app-dialogo-confirmacao
       [titulo]="pedido.aceitar ? 'Confirmar horário?' : 'Recusar solicitação de consulta?'"
@@ -165,7 +165,7 @@
     <app-dialogo-confirmacao
       [titulo]="pedido.aceitar ? 'Aceitar vínculo?' : 'Recusar solicitação de vínculo?'"
       [descricao]="pedido.aceitar
-        ? 'Você poderá acompanhar ' + pedido.item.pacienteNome + ' e acessar sua ficha clínica enquanto o vínculo estiver ativo.'
+        ? 'Você poderá acompanhar ' + pedido.item.pacienteNome + ' e acessar sua ficha clínica enquanto o vínculo estiver ativo. Dietas vigentes e futuras de outros profissionais serão encerradas. O paciente aguardará sua nova prescrição.'
         : 'O vínculo com ' + pedido.item.pacienteNome + ' não será ativado.'"
       [confirmar]="pedido.aceitar ? 'Aceitar vínculo' : 'Recusar solicitação'"
       [icone]="pedido.aceitar ? 'link' : 'link-break'"

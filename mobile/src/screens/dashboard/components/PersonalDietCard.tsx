@@ -4,14 +4,15 @@ import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SectionCardHeader, sectionCardStyles } from '../../../components/layout/SectionCardHeader';
 import { colors, fontFamily, radius, spacing } from '../../../theme/tokens';
 
-export function PersonalDietCard({ abrirDieta }: { abrirDieta: () => void }) {
+export function PersonalDietCard({ abrirDieta, aguardando = false }: { abrirDieta: () => void; aguardando?: boolean }) {
   return (
     <View style={sectionCardStyles.superficie} testID="dashboard-dieta-card">
       <SectionCardHeader titulo="Sua dieta personalizada" icone="book-open" />
 
       <View style={estilos.resumo}>
         <Text style={estilos.descricao}>
-          Confira o plano de refeições atualizado pela sua nutricionista para hoje.
+          {aguardando ? 'Aguardando nova prescrição. Seu nutricionista ainda não publicou uma dieta vigente.'
+            : 'Confira o plano de refeições atualizado pela sua nutricionista para hoje.'}
         </Text>
         <View style={estilos.recorte} aria-hidden>
           <Image

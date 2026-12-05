@@ -98,7 +98,7 @@ function mealPlan(): MealPlan {
 
 const mountedTrees: renderer.ReactTestRenderer[] = [];
 
-async function renderPlan(plan: MealPlan): Promise<renderer.ReactTestRenderer> {
+async function renderPlan(plan: MealPlan | null): Promise<renderer.ReactTestRenderer> {
   (getActiveMealPlan as jest.Mock).mockResolvedValueOnce(plan);
   const navigation = { navigate: jest.fn(), dispatch: jest.fn() };
   let tree!: renderer.ReactTestRenderer;
@@ -128,6 +128,13 @@ function renderedText(tree: renderer.ReactTestRenderer): string {
 }
 
 describe('MealPlanScreen', () => {
+  it('informa que o paciente aguarda nova prescrição quando não há dieta vigente', async () => {
+    const tree = await renderPlan(null);
+    expect(renderedText(tree)).toContain('Aguardando nova prescrição');
+    expect(renderedText(tree)).toContain('Você está sem dieta ativa.');
+    expect(tree.root.findAllByProps({ testID: 'meal-plan-empty' }).length).toBeGreaterThan(0);
+  });
+
   beforeEach(() => {
     jest.clearAllMocks();
     jest.spyOn(RN.AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
