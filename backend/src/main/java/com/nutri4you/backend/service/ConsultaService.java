@@ -33,7 +33,6 @@ public class ConsultaService {
     private final GestaoPacienteService pacientes;
     private final ConsultaRepository consultas;
     private final AvaliacaoAntropometricaRepository avaliacoes;
-    private final HorarioConsultaService horarios;
     private final AnamneseService anamneses;
     private final NotificacaoAgendaEmailService notificacoesEmail;
     private final NotificacaoConsultaPacienteService notificacoesPaciente;
@@ -41,7 +40,7 @@ public class ConsultaService {
     public ConsultaService(GestaoPacienteService pacientes, ConsultaRepository consultas,
                            AvaliacaoAntropometricaRepository avaliacoes, Clock clock,
                            com.nutri4you.backend.repository.NutricionistaRepository nutricionistas,
-                           HorarioConsultaService horarios, AnamneseService anamneses,
+                           AnamneseService anamneses,
                            NotificacaoAgendaEmailService notificacoesEmail,
                            NotificacaoConsultaPacienteService notificacoesPaciente) {
         this.pacientes = pacientes;
@@ -49,7 +48,6 @@ public class ConsultaService {
         this.avaliacoes = avaliacoes;
         this.clock = clock;
         this.nutricionistas = nutricionistas;
-        this.horarios = horarios;
         this.anamneses = anamneses;
         this.notificacoesEmail = notificacoesEmail;
         this.notificacoesPaciente = notificacoesPaciente;
@@ -231,7 +229,7 @@ public class ConsultaService {
         if (existente != null && request.avaliacao() == null) {
             throw new IllegalArgumentException("Mantenha peso e altura da avaliacao ja registrada.");
         }
-        validarHorarioLivre(consulta.getNutricionista().getId(), request, consulta.getId());
+        // O atendimento mantém o horário original; disponibilidade é validada na agenda.
         consulta.atualizar(request.dataHora(), request.status(), observacao(request));
         AvaliacaoAntropometrica avaliacao = salvarMedidas(consulta, request.avaliacao(), existente);
         consultas.flush();
@@ -287,12 +285,6 @@ public class ConsultaService {
 
     private String observacao(ConsultaRequest request) {
         return request.observacao() == null || request.observacao().isBlank() ? null : request.observacao().trim();
-    }
-
-    private void validarHorarioLivre(Integer nutricionistaId, ConsultaRequest request, Integer ignorarConsultaId) {
-        if (!("CANCELADA".equals(request.status()) || "RECUSADA".equals(request.status()))) {
-            horarios.exigirHorarioLivre(nutricionistaId, request.dataHora(), ignorarConsultaId);
-        }
     }
 
     ConsultaResponse respostaComMedidas(Consulta consulta) {

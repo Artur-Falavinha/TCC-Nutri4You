@@ -92,6 +92,7 @@ describe('ConsultasComponent', () => {
   }));
 
   it('liga o seletor ao campo de gordura e apresenta a explicação junto ao input', fakeAsync(() => {
+    component.form.definirContextoAntropometrico('1990-01-01', 'Masculino');
     fixture.detectChanges();
     tick();
     const pagina = fixture.nativeElement as HTMLElement;
@@ -128,6 +129,14 @@ describe('ConsultasComponent', () => {
     expect(gordura.disabled).toBeFalse();
     expect(gordura.readOnly).toBeFalse();
   }));
+
+  it('oculta o cálculo por pregas para paciente fora da faixa e sem cadastro válido', () => {
+    for (const [nascimento, sexo] of [['1950-01-01', 'Masculino'], ['1960-01-01', 'Feminino'], ['2010-01-01', 'Masculino'], [null, null]]) {
+      component.form.definirContextoAntropometrico(nascimento, sexo);
+      fixture.detectChanges();
+      expect(component.modosPercentualGordura.map(m => m.value)).toEqual(['MANUAL']);
+    }
+  });
 
   it('permite concluir a consulta iniciada e bloqueia novas alterações após salvar', () => {
     component.salvar(true);

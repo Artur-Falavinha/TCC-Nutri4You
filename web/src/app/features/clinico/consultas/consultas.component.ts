@@ -48,10 +48,12 @@ export class ConsultasComponent implements OnInit {
   readonly consultaId = this.route.snapshot.paramMap.has('consultaId')
     ? Number(this.route.snapshot.paramMap.get('consultaId')) : null;
   readonly editor = !!this.route.snapshot.data['editor'];
-  readonly modosPercentualGordura = [
-    { value: 'AUTOMATICO', label: 'Calcular pelas 7 pregas' },
-    { value: 'MANUAL', label: 'Informar manualmente' }
-  ];
+  get modosPercentualGordura() {
+    const manual = { value: 'MANUAL', label: 'Informar manualmente' };
+    return this.form.permiteCalculoAutomatico
+      ? [{ value: 'AUTOMATICO', label: 'Calcular pelas 7 pregas' }, manual]
+      : [manual];
+  }
   consultaAtual: Consulta | null = null;
   readonly grupos = [
     { titulo: 'Medidas antropométricas e composição corporal', campos: CAMPOS_MEDIDAS.slice(0, 6) },

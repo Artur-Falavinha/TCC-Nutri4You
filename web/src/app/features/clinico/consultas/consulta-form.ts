@@ -70,6 +70,14 @@ export class ConsultaForm {
     return this.modoPercentualGordura === 'AUTOMATICO';
   }
 
+  get permiteCalculoAutomatico(): boolean {
+    const sexo = (this.sexo ?? '').trim().toLowerCase();
+    const masculino = sexo === 'masculino' || sexo === 'm';
+    const feminino = sexo === 'feminino' || sexo === 'f';
+    const idade = this.idadeNaConsulta(this.dataNascimento ?? '', this.dataHora.slice(0, 10));
+    return (masculino || feminino) && idade !== null && idade >= 18 && idade <= (masculino ? 61 : 55);
+  }
+
   definirContextoAntropometrico(dataNascimento: string | null, sexo: string | null): void {
     if (this.dataNascimento === dataNascimento && this.sexo === sexo) return;
     this.dataNascimento = dataNascimento;

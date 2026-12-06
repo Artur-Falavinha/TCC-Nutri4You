@@ -57,6 +57,26 @@ class ConsultaControllerTest {
     }
 
     @Test
+    void salvaEConcluiAtendimentoPassadoMesmoComSobreposicaoHistoricaSemMudarHorario() throws Exception {
+        Consulta consulta = consultaIniciada();
+        Consulta sobreposta = new Consulta(paciente, nutri, consulta.getDataHora().plusMinutes(15));
+        sobreposta.atualizar(sobreposta.getDataHora(), "CONFIRMADA", null);
+        consultas.saveAndFlush(sobreposta);
+        String url = base + "/" + consulta.getId();
+        String salvo = mvc.perform(put(url).header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+                        .content(completa(80, "Andamento posterior", String.valueOf(consulta.getVersao()))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("CONFIRMADA"))
+                .andExpect(jsonPath("$.data.dataHora").value("2025-01-15T14:30:00"))
+                .andReturn().getResponse().getContentAsString();
+        int versao = JsonPath.read(salvo, "$.data.versao");
+        mvc.perform(put(url).header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+                        .content(completa(80, "Concluída posteriormente", String.valueOf(versao))
+                                .replace("\"status\":\"CONFIRMADA\"", "\"status\":\"REALIZADA\"")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("REALIZADA"))
+                .andExpect(jsonPath("$.data.avaliacao.dataAvaliacao").value("2025-01-15T14:30:00"));
+    }
+
+    @Test
     void registraConsultaIniciadaERecuperaAvaliacaoVinculada() throws Exception {
         String body = completa(80, "Exames apresentados.", "null");
         String json = criar(body).andExpect(status().isOk())
