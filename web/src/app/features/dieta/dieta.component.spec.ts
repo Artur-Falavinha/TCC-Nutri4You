@@ -135,6 +135,59 @@ describe('DietaComponent', () => {
     fixture.detectChanges();
   });
 
+  it('exibe a dieta substituída como vigente até o último dia da prescrição', () => {
+    const relogioDaDieta = component as unknown as { dataAtualNaClinica(): string };
+    const dataClinica = spyOn(relogioDaDieta, 'dataAtualNaClinica').and.returnValue('2026-12-08');
+    const planoAnterior: Plano = {
+      ...planoSalvo,
+      status: 'SUBSTITUIDO',
+      vigenciaInicio: '2026-11-18',
+      vigenciaFim: '2026-12-08',
+      substituidaEm: '2026-12-08',
+      planoSubstitutoId: 77
+    };
+    const planoNovo: Plano = {
+      ...planoSalvo,
+      id: 77,
+      status: 'PUBLICADO',
+      vigenciaInicio: '2026-12-09',
+      vigenciaFim: '2026-12-28',
+      planoAnteriorId: planoAnterior.id
+    };
+    component.planos = [planoAnterior, planoNovo];
+    fixture.detectChanges();
+
+    const statusNaLista = () => fixture.debugElement.queryAll(By.css('.plan-card .status'));
+    const statusAnterior = statusNaLista()[0].nativeElement as HTMLElement;
+    expect(statusAnterior.textContent?.trim()).toBe('Vigente');
+    expect(statusAnterior.classList.contains('status--published')).toBeTrue();
+    expect(statusAnterior.classList.contains('status--replaced')).toBeFalse();
+    expect(statusNaLista()[1].nativeElement.textContent.trim()).toBe('Início futuro');
+
+    dataClinica.and.returnValue('2026-12-09');
+    fixture.detectChanges();
+    expect(statusNaLista()[0].nativeElement.textContent.trim()).toBe('Substituída');
+    expect(statusNaLista()[1].nativeElement.textContent.trim()).toBe('Vigente');
+  });
+
+  it('considera a data de encerramento efetiva no selo do detalhe', () => {
+    const relogioDaDieta = component as unknown as { dataAtualNaClinica(): string };
+    spyOn(relogioDaDieta, 'dataAtualNaClinica').and.returnValue('2026-12-08');
+    component.tela = 'detalhe';
+    component.planoSelecionado = {
+      ...planoSalvo,
+      status: 'SUBSTITUIDO',
+      vigenciaInicio: '2026-11-18',
+      vigenciaFim: '2026-12-28',
+      substituidaEm: '2026-12-07'
+    };
+    fixture.detectChanges();
+
+    const status = fixture.debugElement.query(By.css('.detail-title .status')).nativeElement as HTMLElement;
+    expect(status.textContent?.trim()).toBe('Encerrada');
+    expect(status.classList.contains('status--replaced')).toBeTrue();
+  });
+
   it('uses numeric NgModel values for previews, validation, and the saved plan', async () => {
     component.abrirNovoRascunho();
     fixture.detectChanges();

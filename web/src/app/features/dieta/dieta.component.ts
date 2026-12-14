@@ -803,10 +803,14 @@ export class DietaComponent implements OnInit {
   }
 
   statusLabel(plano: Plano): string {
-    if (plano.status === 'SUBSTITUIDO' && plano.substituidaEm && !plano.planoSubstitutoId && !plano.rascunhoEdicaoId) return 'Encerrada';
-    if (plano.status === 'SUBSTITUIDO') return 'Substituída';
     if (plano.status === 'RASCUNHO') return plano.planoAnteriorId ? 'Rascunho de edição' : 'Rascunho';
     const hoje = this.dataAtualNaClinica();
+    if (plano.status === 'SUBSTITUIDO') {
+      if (plano.substituidaEm && plano.substituidaEm >= hoje
+          && (!plano.vigenciaInicio || plano.vigenciaInicio <= hoje)
+          && (!plano.vigenciaFim || plano.vigenciaFim >= hoje)) return 'Vigente';
+      return plano.substituidaEm && !plano.planoSubstitutoId && !plano.rascunhoEdicaoId ? 'Encerrada' : 'Substituída';
+    }
     if (plano.vigenciaInicio && plano.vigenciaInicio > hoje) return 'Início futuro';
     if (plano.vigenciaFim && plano.vigenciaFim < hoje) return 'Vigência encerrada';
     return 'Vigente';
