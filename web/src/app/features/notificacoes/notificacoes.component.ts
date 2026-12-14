@@ -7,6 +7,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { ApiErrorResponse } from '../../core/models/api-response.model';
 import { AuthService } from '../../core/services/auth.service';
 import { DialogoConfirmacaoComponent } from '../../shared/components/dialogo-confirmacao/dialogo-confirmacao.component';
+import { DialogoDecisaoConsultaComponent } from '../../shared/components/dialogo-decisao-consulta/dialogo-decisao-consulta.component';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import { UiButtonComponent } from '../../shared/components/ui-button/ui-button.component';
 import { DataHoraClinicaPipe } from '../../shared/pipes/data-hora-clinica.pipe';
@@ -19,7 +20,8 @@ type Decisao =
 
 @Component({
   selector: 'app-notificacoes',
-  imports: [DataHoraClinicaPipe, DatePipe, DialogoConfirmacaoComponent, PageHeaderComponent, RouterLink, UiButtonComponent],
+  imports: [DataHoraClinicaPipe, DatePipe, DialogoConfirmacaoComponent, DialogoDecisaoConsultaComponent,
+    PageHeaderComponent, RouterLink, UiButtonComponent],
   templateUrl: './notificacoes.component.html',
   styleUrl: './notificacoes.component.css'
 })

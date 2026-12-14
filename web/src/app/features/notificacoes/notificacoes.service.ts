@@ -94,7 +94,7 @@ export class NotificacoesService {
   decidirVinculo(item: NotificacaoVinculo, aceitar: boolean) {
     return this.api.post<void>(`${this.path}/vinculos/${item.id}/decisao`, { aceitar, versao: item.versao });
   }
-  decidir(item: NotificacaoConsulta, aceitar: boolean) {
+  decidir(item: Pick<NotificacaoConsulta, 'id' | 'versao'>, aceitar: boolean) {
     return this.api.post<void>(`${this.path}/${item.id}/decisao`, { aceitar, versao: item.versao });
   }
 

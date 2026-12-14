@@ -109,8 +109,12 @@ class AgendaPacienteControllerTest {
                 .andExpect(jsonPath("$.data.dias[1].consultas.length()").value(3))
                 .andExpect(jsonPath("$.data.dias[1].consultas[0].id").value(pendente.getId()))
                 .andExpect(jsonPath("$.data.dias[1].consultas[0].pacienteNome").value(paciente.getNome()))
+                .andExpect(jsonPath("$.data.dias[1].consultas[0].versao").value((int) pendente.getVersao()))
+                .andExpect(jsonPath("$.data.dias[1].consultas[0].avulsa").value(false))
                 .andExpect(jsonPath("$.data.dias[1].consultas[1].status").value("CANCELADA"))
+                .andExpect(jsonPath("$.data.dias[1].consultas[1].versao").doesNotExist())
                 .andExpect(jsonPath("$.data.dias[1].consultas[2].pacienteNome").doesNotExist())
+                .andExpect(jsonPath("$.data.dias[1].consultas[2].versao").doesNotExist())
                 .andExpect(jsonPath("$.data.dias[6].temDisponibilidade").value(false));
     }
 

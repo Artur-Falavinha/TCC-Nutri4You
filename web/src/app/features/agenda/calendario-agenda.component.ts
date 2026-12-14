@@ -1,9 +1,13 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { EMPTY, Subject, catchError, switchMap, timer } from 'rxjs';
+import { EMPTY, Subject, catchError, finalize, switchMap, timer } from 'rxjs';
+import { ApiErrorResponse } from '../../core/models/api-response.model';
 import { ApiService } from '../../core/services/api.service';
+import { ToastService } from '../../core/services/toast.service';
+import { DialogoDecisaoConsultaComponent } from '../../shared/components/dialogo-decisao-consulta/dialogo-decisao-consulta.component';
 import { UiButtonComponent } from '../../shared/components/ui-button/ui-button.component';
 import { formatarDataBr, horarioCivilIso } from '../../shared/utils/data-br.util';
+import { NotificacoesService } from '../notificacoes/notificacoes.service';
 import { criarLinkGoogleAgenda } from './google-calendar-link';
 
 interface ConsultaAgenda {
@@ -12,6 +16,16 @@ interface ConsultaAgenda {
   status: string;
   pacienteNome: string | null;
   emAtendimento: boolean;
+  versao: number | null;
+  avulsa: boolean | null;
+}
+
+interface SolicitacaoPendente {
+  id: number;
+  pacienteNome: string;
+  dataHora: string;
+  versao: number;
+  avulsa: boolean;
 }
 
 interface DiaAgenda {
@@ -67,13 +81,15 @@ function estadoDaConsulta(consulta: ConsultaAgenda) {
 
 @Component({
   selector: 'app-calendario-agenda',
-  imports: [UiButtonComponent],
+  imports: [DialogoDecisaoConsultaComponent, UiButtonComponent],
   templateUrl: './calendario-agenda.component.html',
   styleUrl: './calendario-agenda.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class CalendarioAgendaComponent implements OnInit {
   private readonly api = inject(ApiService);
+  private readonly notificacoes = inject(NotificacoesService);
+  private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly pedidos = new Subject<string | null>();
   private readonly inicioSolicitado = signal<string | null>(null);
@@ -82,6 +98,9 @@ export class CalendarioAgendaComponent implements OnInit {
 
   protected readonly carregando = signal(true);
   protected readonly erro = signal(false);
+  protected readonly decisao = signal<{ solicitacao: SolicitacaoPendente; aceitar: boolean } | null>(null);
+  protected readonly decidindo = signal(false);
+  protected readonly erroDecisao = signal('');
   protected readonly diaSelecionado = signal('');
   protected readonly rotuloSemana = computed(() => {
     const inicio = this.inicioSolicitado() ?? this.semana()?.inicio;
@@ -133,6 +152,37 @@ export class CalendarioAgendaComponent implements OnInit {
     this.carregar(null);
   }
 
+  protected pedirDecisao(solicitacao: SolicitacaoPendente, aceitar: boolean): void {
+    this.erroDecisao.set('');
+    this.decisao.set({ solicitacao, aceitar });
+  }
+
+  protected decidirConsulta(): void {
+    const decisao = this.decisao();
+    if (!decisao || this.decidindo()) return;
+
+    this.erroDecisao.set('');
+    this.decidindo.set(true);
+    this.notificacoes.decidir(decisao.solicitacao, decisao.aceitar).pipe(
+      takeUntilDestroyed(this.destroyRef), finalize(() => this.decidindo.set(false))
+    ).subscribe({
+      next: () => {
+        this.decisao.set(null);
+        this.toast.sucesso(decisao.aceitar ? 'Consulta confirmada.' : 'Solicitação recusada.');
+        this.carregar();
+      },
+      error: (erro: ApiErrorResponse) => {
+        if (erro.status === 409 || erro.status === 404) {
+          this.decisao.set(null);
+          this.toast.aviso(erro.message || 'A solicitação mudou. Confira a agenda atualizada.');
+          this.carregar();
+        } else {
+          this.erroDecisao.set(erro.message || 'Não foi possível responder à solicitação. Tente novamente.');
+        }
+      }
+    });
+  }
+
   private prepararDia(dia: DiaAgenda, semana: SemanaAgenda) {
     const agora = this.agora();
     const livres = dia.horariosLivres
@@ -142,18 +192,23 @@ export class CalendarioAgendaComponent implements OnInit {
       horario: horario.slice(0, 5),
       estado: LIVRE,
       paciente: null,
+      solicitacao: null,
       googleAgendaUrl: null
     }));
-    const consultas = dia.consultas.map(consulta => ({
-      chave: 'consulta-' + consulta.id,
-      horario: horarioCivilIso(consulta.dataHora),
-      estado: estadoDaConsulta(consulta),
-      paciente: consulta.pacienteNome,
-      googleAgendaUrl: consulta.status === 'CONFIRMADA' && !consulta.emAtendimento && consulta.pacienteNome
-        && new Date(consulta.dataHora + '-03:00').getTime() > this.agora() ? criarLinkGoogleAgenda({
-        dataHora: consulta.dataHora, pacienteNome: consulta.pacienteNome
-      }) : null
-    }));
+    const consultas = dia.consultas.map(consulta => {
+      const { id, dataHora, pacienteNome, status, versao, avulsa } = consulta;
+      const futura = Date.parse(dataHora + '-03:00') > agora;
+      return {
+        chave: 'consulta-' + id,
+        horario: horarioCivilIso(dataHora),
+        estado: estadoDaConsulta(consulta),
+        paciente: pacienteNome,
+        solicitacao: futura && status === 'AGUARDANDO_CONFIRMACAO' && pacienteNome && versao != null && avulsa != null
+          ? { id, dataHora, pacienteNome, versao, avulsa } : null,
+        googleAgendaUrl: futura && status === 'CONFIRMADA' && !consulta.emAtendimento && pacienteNome
+          ? criarLinkGoogleAgenda({ dataHora, pacienteNome }) : null
+      };
+    });
     const itens = [...consultas, ...livres].sort((a, b) => a.horario.localeCompare(b.horario));
     return {
       data: dia.data,

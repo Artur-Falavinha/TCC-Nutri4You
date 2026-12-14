@@ -145,19 +145,10 @@
 
 @if (decisao; as pedido) {
   @if (pedido.tipo === 'consulta') {
-    @let horario = (pedido.item.dataHora | dataHoraClinica);
-    @let detalhes = pedido.item.pacienteNome + ' solicitou o horário de ' + horario + '. ';
-    @let consequencia = pedido.aceitar
-      ? (pedido.item.avulsa ? 'A confirmação também ativa o vínculo com o paciente e encerra as dietas vigentes e futuras de outros profissionais. O paciente aguardará uma nova prescrição.' : 'O horário será confirmado na agenda.')
-      : 'A solicitação será recusada.';
-    <app-dialogo-confirmacao
-      [titulo]="pedido.aceitar ? 'Confirmar horário?' : 'Recusar solicitação de consulta?'"
-      [descricao]="detalhes + consequencia"
-      [confirmar]="pedido.aceitar ? 'Confirmar horário' : 'Recusar solicitação'"
-      [icone]="pedido.aceitar ? 'calendar-check' : 'calendar-x'"
-      [destrutivo]="!pedido.aceitar"
+    <app-dialogo-decisao-consulta
+      [pedido]="pedido.item"
+      [aceitar]="pedido.aceitar"
       [ocupado]="decidindo !== null"
-      [rotuloOcupado]="pedido.aceitar ? 'Confirmando…' : 'Recusando…'"
       [erro]="erroDecisao"
       (fechar)="decisao = null"
       (confirmado)="confirmarDecisao()" />
