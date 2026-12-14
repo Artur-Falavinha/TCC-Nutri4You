@@ -43,7 +43,7 @@ Use os [controllers](../backend/src/main/java/com/nutri4you/backend/controller/)
 | PUT | `/agenda/consultas/{id}/reagendamento` | Solicitar mudança de horário |
 | POST | `/agenda/consultas/{id}/cancelamento` | Cancelar pelo paciente |
 | GET / POST | `/gestao-pacientes/{id}/consultas` | Listar ou registrar consultas |
-| POST | `/gestao-pacientes/{id}/consultas/{consultaId}/inicio` | Iniciar atendimento |
+| POST | `/gestao-pacientes/{id}/consultas/{consultaId}/inicio` | Iniciar consulta confirmada a partir do horário agendado em São Paulo |
 | PUT | `/gestao-pacientes/{id}/consultas/{consultaId}` | Salvar ou concluir atendimento |
 
 Decisões e alterações que exigem `versao` devem enviar o valor atual retornado pela API. HTTP 409 indica conflito de versão ou de regra de negócio. “Em atendimento” não é outro status de consulta.

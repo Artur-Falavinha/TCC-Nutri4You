@@ -28,6 +28,7 @@ import static com.nutri4you.backend.service.NotificacaoAgendaEmailService.Tipo.R
 public class ConsultaService {
     private static final Set<String> STATUS = Set.of(
             "AGUARDANDO_CONFIRMACAO", "CONFIRMADA", "REALIZADA", "CANCELADA", "RECUSADA");
+    private static final Set<String> STATUS_LISTAGEM = Set.of("AGUARDANDO_CONFIRMACAO", "CONFIRMADA", "REALIZADA");
     private final Clock clock;
     private final com.nutri4you.backend.repository.NutricionistaRepository nutricionistas;
     private final GestaoPacienteService pacientes;
@@ -57,7 +58,8 @@ public class ConsultaService {
     public ConsultasResponse listar(Nutricionista nutricionista, Integer pacienteId, int pagina) {
         pacientes.exigirAcesso(nutricionista, pacienteId);
         if (pagina < 0 || pagina > 100000) throw new IllegalArgumentException("Pagina invalida.");
-        var page = consultas.findByPaciente_IdAndNutricionista_IdAndAvulsaFalse(pacienteId, nutricionista.getId(),
+        var page = consultas.findByPaciente_IdAndNutricionista_IdAndAvulsaFalseAndStatusIn(
+                pacienteId, nutricionista.getId(), STATUS_LISTAGEM,
                 PageRequest.of(pagina, 10, Sort.by(Sort.Direction.DESC, "dataHora", "id")));
         Map<Integer, AvaliacaoAntropometrica> medidas = page.isEmpty() ? Map.of()
                 : avaliacoes.findByConsulta_IdIn(page.stream().map(Consulta::getId).toList()).stream()
@@ -99,11 +101,19 @@ public class ConsultaService {
 
     void iniciarConsulta(Consulta consulta, Long versao) {
         exigirVersao(consulta, versao);
-        if (!"CONFIRMADA".equals(consulta.getStatus()) || consulta.getIniciadaEm() != null) {
+        if (!aguardaInicio(consulta)) {
             throw new IllegalArgumentException("Somente consultas confirmadas e ainda não iniciadas podem começar.");
         }
-        consulta.iniciar(LocalDateTime.now(clock));
+        LocalDateTime agora = LocalDateTime.now(clock);
+        if (consulta.getDataHora().isAfter(agora)) {
+            throw new IllegalArgumentException("O atendimento só pode ser iniciado a partir do horário agendado.");
+        }
+        consulta.iniciar(agora);
         consultas.flush();
+    }
+
+    private boolean aguardaInicio(Consulta consulta) {
+        return "CONFIRMADA".equals(consulta.getStatus()) && consulta.getIniciadaEm() == null;
     }
 
     @Transactional
@@ -304,7 +314,7 @@ public class ConsultaService {
                 : null;
         return new ConsultaResponse(c.getId(), c.getPaciente().getId(), c.getDataHora(), c.getStatus(),
                 c.getObservacao(), c.getVersao(), a == null ? null : MedidasAntropometricas.paraResposta(a),
-                c.getIniciadaEm(), "CONFIRMADA".equals(c.getStatus()) && c.getIniciadaEm() == null,
+                c.getIniciadaEm(), aguardaInicio(c) && !c.getDataHora().isAfter(LocalDateTime.now(clock)),
                 contexto);
     }
 }

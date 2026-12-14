@@ -80,5 +80,8 @@ textarea::placeholder { color: var(--color-text-muted); }
 }
 
 .consulta-row .actions { flex-wrap: wrap; align-items: center; max-width: min(100%, 18rem); }
-.consulta-row .actions small { flex: 0 0 100%; order: 1; line-height: 1.5; }
 .action:disabled { opacity: .5; cursor: not-allowed; filter: none; }
+.inicio-consulta { display: inline-flex; }
+.inicio-consulta > .action { width: 100%; }
+.inicio-consulta[title] { cursor: not-allowed; }
+.inicio-consulta[title] > .action:disabled { pointer-events: none; }
