@@ -6,6 +6,7 @@ import { RegisterPasswordComponent } from './register-password.component';
 import { ToastService } from '../../../../core/services/toast.service';
 import { AuthService } from '../../../../core/services/auth.service';
 import { RegisterFlowService } from '../../services/register-flow.service';
+import { VERSAO_TERMOS } from '../../../privacidade/privacidade.component';
 
 describe('RegisterPasswordComponent', () => {
   let fixture: ComponentFixture<RegisterPasswordComponent>;
@@ -37,7 +38,7 @@ describe('RegisterPasswordComponent', () => {
       crn: 'CRN8-12345',
       email: 'nutri@teste.com',
       termsAccepted: true,
-      versaoTermos: '2026-11-22'
+      versaoTermos: VERSAO_TERMOS
     });
 
     fixture = TestBed.createComponent(RegisterPasswordComponent);

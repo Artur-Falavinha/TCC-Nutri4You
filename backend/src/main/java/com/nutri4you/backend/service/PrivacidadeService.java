@@ -11,7 +11,7 @@ import java.time.Instant;
 
 @Service
 public class PrivacidadeService {
-    public static final String VERSAO = "2026-11-22";
+    public static final String VERSAO = "2026-12-06";
     private final JdbcTemplate jdbc;
 
     public PrivacidadeService(JdbcTemplate jdbc) { this.jdbc = jdbc; }
