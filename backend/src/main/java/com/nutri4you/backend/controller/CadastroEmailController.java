@@ -7,6 +7,7 @@ import com.nutri4you.backend.model.TipoCadastro;
 import com.nutri4you.backend.service.CadastroEmailService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -32,11 +33,15 @@ public class CadastroEmailController {
     @PostMapping("/iniciar")
     public ResponseEntity<?> iniciar(@RequestBody InicioCadastro request, HttpServletRequest requisicao) {
         try {
-            var resultado = cadastros.iniciar(request.email(), request.tipoUsuario());
-            if (resultado == CadastroEmailService.ResultadoInicio.EMAIL_EM_USO && request.tipoUsuario() == TipoCadastro.PACIENTE) {
+            var resultado = cadastros.iniciar(request.email(), request.tipoUsuario(), Boolean.TRUE.equals(request.acompanharNoApp()));
+            if (resultado.emailEmUso() && request.tipoUsuario() == TipoCadastro.PACIENTE) {
                 return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiErrorResponse.of(
                         HttpStatus.CONFLICT.value(), "EMAIL_EM_USO", "Já existe uma conta com esse e-mail.",
                         requisicao.getRequestURI()));
+            }
+            if (resultado.acompanhamento() != null) {
+                return ResponseEntity.accepted().cacheControl(CacheControl.noStore()).body(ApiResponse.ok(
+                        new InicioAcompanhado(MENSAGEM_ENVIO, resultado.acompanhamento()), MENSAGEM_ENVIO));
             }
         } catch (DataIntegrityViolationException exception) {
             if (!(exception.getMostSpecificCause() instanceof SQLException sql)
@@ -53,9 +58,18 @@ public class CadastroEmailController {
                 "E-mail confirmado. Continue seu cadastro."));
     }
 
-    public record InicioCadastro(String email, TipoCadastro tipoUsuario) {
+    @PostMapping("/acompanhar")
+    public ResponseEntity<ApiResponse<CadastroEmailService.Confirmacao>> acompanhar(@RequestBody AcompanharCadastro request) {
+        var confirmacao = cadastros.acompanhar(request.acompanhamento());
+        if (confirmacao.isEmpty()) {
+            return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+        }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(ApiResponse.ok(confirmacao.get(), "E-mail confirmado. Continue seu cadastro."));
     }
 
-    public record ConfirmarCadastro(UUID token, TipoCadastro tipoUsuario) {
-    }
+    public record InicioCadastro(String email, TipoCadastro tipoUsuario, Boolean acompanharNoApp) {}
+    public record InicioAcompanhado(String mensagem, UUID acompanhamento) {}
+    public record AcompanharCadastro(UUID acompanhamento) {}
+    public record ConfirmarCadastro(UUID token, TipoCadastro tipoUsuario) {}
 }

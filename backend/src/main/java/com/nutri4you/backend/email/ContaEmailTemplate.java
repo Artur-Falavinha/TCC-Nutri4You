@@ -40,7 +40,7 @@ public class ContaEmailTemplate {
         boolean paciente = tipoUsuario == TipoCadastro.PACIENTE;
         String titulo = paciente ? "Seu código de confirmação" : "Confirme seu e-mail";
         String introducao = paciente
-                ? "Cole o código abaixo no aplicativo Nutri4You para continuar."
+                ? "Use o código abaixo no aplicativo Nutri4You ou confirme pelo botão no computador."
                 : "Confirme seu endereço para continuar o cadastro no Nutri4You.";
         String acao = paciente ? "Confirmar no computador" : "Confirmar e-mail";
         String validade = "Confirme em até %d h. Depois da confirmação, você tem 30 minutos para concluir o cadastro."

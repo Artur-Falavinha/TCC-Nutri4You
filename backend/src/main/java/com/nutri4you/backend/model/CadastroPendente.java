@@ -25,6 +25,9 @@ public class CadastroPendente {
     @Column(name = "token_hash", nullable = false, unique = true, length = 64)
     private String tokenHash;
 
+    @Column(name = "acompanhamento_hash", unique = true, length = 64)
+    private String acompanhamentoHash;
+
     @Column(name = "enviado_em", nullable = false)
     private Instant enviadoEm;
 
@@ -41,9 +44,10 @@ public class CadastroPendente {
         this.email = email;
     }
 
-    public void prepararEnvio(TipoCadastro tipo, String hash, Instant agora, Instant validade) {
+    public void prepararEnvio(TipoCadastro tipo, String hash, String hashAcompanhamento, Instant agora, Instant validade) {
         tipoUsuario = tipo;
         tokenHash = hash;
+        acompanhamentoHash = hashAcompanhamento;
         enviadoEm = agora;
         expiraEm = validade;
         confirmado = false;
@@ -78,5 +82,9 @@ public class CadastroPendente {
 
     public boolean isConfirmado() {
         return confirmado;
+    }
+
+    public boolean temAcompanhamento() {
+        return acompanhamentoHash != null;
     }
 }

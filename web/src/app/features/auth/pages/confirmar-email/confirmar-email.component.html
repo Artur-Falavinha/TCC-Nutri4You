@@ -5,7 +5,14 @@
     <div class="confirmacao">
       @if (perfil() === 'PACIENTE') {
         @if (ehCadastro) {
-          <p role="status">E-mail confirmado. Volte ao aplicativo Nutri4You e cole o código do e-mail para continuar.</p>
+          <p role="status">
+            E-mail confirmado.
+            @if (continuarNoApp()) {
+              Ao voltar à tela de cadastro no aplicativo Nutri4You, a próxima etapa abre automaticamente.
+            } @else {
+              Volte ao aplicativo Nutri4You para continuar o cadastro.
+            }
+          </p>
         } @else {
           <p role="status">Seu cadastro está confirmado. Volte ao aplicativo Nutri4You para entrar.</p>
         }
@@ -14,7 +21,7 @@
         <app-ui-link label="Ir para o login" route="/login" icon="arrow-right" [centered]="true" />
       } @else {
         @if (podeConfirmar()) {
-          <p>Confirme o endereço para continuar seu cadastro.</p>
+          <p>Confirme o endereço para continuar o cadastro que você iniciou.</p>
         }
         <app-form-alert [message]="erro()" />
         @if (podeConfirmar()) {

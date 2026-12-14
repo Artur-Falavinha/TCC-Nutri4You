@@ -1,10 +1,11 @@
-import { useState } from 'react';
-import { Text, TextInput, View } from 'react-native';
+import { useCallback, useRef, useState } from 'react';
+import { AppState, Text, TextInput, View } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { Feather } from '@expo/vector-icons';
 
 import { toast } from '../feedback/toast';
 import { ApiError } from '../../core/api/api-response.types';
-import { confirmarCadastroPaciente, iniciarCadastroPaciente } from '../../core/auth/auth.service';
+import { acompanharCadastroPaciente, confirmarCadastroPaciente, iniciarCadastroPaciente } from '../../core/auth/auth.service';
 import { ComprovanteCadastro } from '../../core/auth/auth.models';
 import { isValidUuid } from '../../core/utils/uuid.util';
 import { AuthFormButton } from './AuthFormButton';
@@ -20,12 +21,60 @@ interface ConfirmarEmailCadastroProps {
   aoVoltar: () => void;
 }
 
+const INTERVALO_CONFIRMACAO = 4000;
+
 export function ConfirmarEmailCadastro({ aoConfirmar, aoVoltar }: ConfirmarEmailCadastroProps) {
   const [email, setEmail] = useState('');
   const [codigo, setCodigo] = useState('');
+  const [acompanhamento, setAcompanhamento] = useState('');
   const [enviado, setEnviado] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState('');
+  const pausarAcompanhamento = useRef(false);
+
+  useFocusEffect(useCallback(() => {
+    if (!acompanhamento || ocupado) return;
+
+    let monitorando = true;
+    let consultando = false;
+    let proximaConsulta: ReturnType<typeof setTimeout> | undefined;
+    const deveConsultar = () => monitorando && !pausarAcompanhamento.current && AppState.currentState === 'active';
+
+    async function consultar() {
+      if (!deveConsultar() || consultando) return;
+
+      clearTimeout(proximaConsulta);
+      consultando = true;
+      try {
+        const confirmacao = await acompanharCadastroPaciente(acompanhamento);
+        if (confirmacao && deveConsultar()) {
+          monitorando = false;
+          aoConfirmar({ ...confirmacao, token: acompanhamento });
+          toast.sucesso('E-mail confirmado.');
+        }
+      } catch (falha) {
+        if (deveConsultar() && falha instanceof ApiError && falha.status === 400) {
+          monitorando = false;
+          setAcompanhamento('');
+          toast.aviso('Este pedido expirou ou foi substituído. Reenvie o e-mail para continuar.');
+        }
+      } finally {
+        consultando = false;
+        if (deveConsultar()) proximaConsulta = setTimeout(() => void consultar(), INTERVALO_CONFIRMACAO);
+      }
+    }
+
+    const retomada = AppState.addEventListener('change', estado => {
+      if (estado === 'active') void consultar();
+      else clearTimeout(proximaConsulta);
+    });
+    void consultar();
+    return () => {
+      monitorando = false;
+      clearTimeout(proximaConsulta);
+      retomada.remove();
+    };
+  }, [acompanhamento, aoConfirmar, ocupado]));
 
   async function enviar() {
     if (!email.trim()) {
@@ -33,10 +82,12 @@ export function ConfirmarEmailCadastro({ aoConfirmar, aoVoltar }: ConfirmarEmail
       return;
     }
 
+    pausarAcompanhamento.current = true;
     setOcupado(true);
     setErro('');
     try {
-      await iniciarCadastroPaciente(email);
+      const inicio = await iniciarCadastroPaciente(email);
+      if (inicio.acompanhamento) setAcompanhamento(inicio.acompanhamento);
       setEnviado(true);
       toast.sucesso('Solicitação recebida. Confira sua caixa de entrada e o spam.');
     } catch (falha) {
@@ -47,14 +98,22 @@ export function ConfirmarEmailCadastro({ aoConfirmar, aoVoltar }: ConfirmarEmail
       }
       toast.erro(falha instanceof ApiError ? falha.message : 'Não foi possível enviar. Tente novamente.');
     } finally {
+      pausarAcompanhamento.current = false;
       setOcupado(false);
     }
   }
 
   function voltarParaEmail() {
+    pausarAcompanhamento.current = true;
     setEnviado(false);
     setCodigo('');
+    setAcompanhamento('');
     setErro('');
+  }
+
+  function voltarAoLogin() {
+    pausarAcompanhamento.current = true;
+    aoVoltar();
   }
 
   async function confirmar() {
@@ -63,6 +122,7 @@ export function ConfirmarEmailCadastro({ aoConfirmar, aoVoltar }: ConfirmarEmail
       return;
     }
 
+    pausarAcompanhamento.current = true;
     setOcupado(true);
     setErro('');
     try {
@@ -73,9 +133,12 @@ export function ConfirmarEmailCadastro({ aoConfirmar, aoVoltar }: ConfirmarEmail
       if (falha instanceof ApiError && falha.status === 400) setErro(falha.message);
       else toast.erro(falha instanceof ApiError ? falha.message : 'Não foi possível confirmar. Tente novamente.');
     } finally {
+      pausarAcompanhamento.current = false;
       setOcupado(false);
     }
   }
+
+  const podeAcompanhar = enviado && !!acompanhamento;
 
   return (
     <AuthScreenLayout>
@@ -84,9 +147,11 @@ export function ConfirmarEmailCadastro({ aoConfirmar, aoVoltar }: ConfirmarEmail
           <SectionCardHeader icone={enviado ? 'key' : 'mail'} titulo={enviado ? 'Confirme seu e-mail' : 'Crie sua conta'} />
           <Text style={authFormStyles.etapa}>Cadastro · {enviado ? 2 : 1} de 3</Text>
           <Text style={perfilStyles.descricao}>
-            {enviado
-              ? 'Cole o código recebido por e-mail para continuar.'
-              : 'Informe seu e-mail para iniciar o cadastro de paciente.'}
+            {!enviado
+              ? 'Informe seu e-mail para iniciar o cadastro de paciente.'
+              : podeAcompanhar
+                ? 'Confirme pelo computador e volte a esta tela. O cadastro avança automaticamente. Se preferir, use o código do e-mail.'
+                : 'Cole o código recebido por e-mail para continuar.'}
           </Text>
         </View>
 
@@ -122,6 +187,7 @@ export function ConfirmarEmailCadastro({ aoConfirmar, aoVoltar }: ConfirmarEmail
               <TextInput
                 style={formulario.entrada}
                 accessibilityLabel="Código recebido por e-mail"
+                editable={!ocupado}
                 placeholder="Cole o código recebido"
                 placeholderTextColor={colors.textSecondary}
                 autoComplete="one-time-code"
@@ -137,7 +203,7 @@ export function ConfirmarEmailCadastro({ aoConfirmar, aoVoltar }: ConfirmarEmail
 
         <View style={formulario.acoes}>
           <AuthFormButton
-            titulo={enviado ? 'Confirmar e-mail' : 'Enviar código por e-mail'}
+            titulo={enviado ? 'Confirmar com código' : 'Enviar código por e-mail'}
             icone="arrow-right"
             ocupado={ocupado}
             onPress={() => void (enviado ? confirmar() : enviar())}
@@ -148,7 +214,7 @@ export function ConfirmarEmailCadastro({ aoConfirmar, aoVoltar }: ConfirmarEmail
               <AuthFormButton titulo="Trocar endereço de e-mail" icone="edit-2" variante="secundario" desativado={ocupado} onPress={voltarParaEmail} />
             </>
           )}
-          <AuthFormButton titulo="Voltar para o login" icone="arrow-left" variante="texto" desativado={ocupado} onPress={aoVoltar} />
+          <AuthFormButton titulo="Voltar para o login" icone="arrow-left" variante="texto" desativado={ocupado} onPress={voltarAoLogin} />
         </View>
       </View>
     </AuthScreenLayout>

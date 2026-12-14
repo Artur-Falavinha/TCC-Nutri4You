@@ -114,7 +114,7 @@ class PacienteControllerTest {
     }
 
     private ResultActions cadastrarComCpf(String email, String cpf) throws Exception {
-        cadastroEmail.iniciar(email, TipoCadastro.PACIENTE);
+        cadastroEmail.iniciar(email, TipoCadastro.PACIENTE, false);
         var captura = ArgumentCaptor.forClass(UUID.class);
         verify(notificacoes).agendarInicioCadastro(eq(email), eq(TipoCadastro.PACIENTE), captura.capture());
         UUID token = captura.getValue();

@@ -17,6 +17,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HexFormat;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -46,7 +47,7 @@ public class CadastroEmailService {
     }
 
     @Transactional
-    public ResultadoInicio iniciar(String endereco, TipoCadastro tipoUsuario) {
+    public Inicio iniciar(String endereco, TipoCadastro tipoUsuario, boolean acompanharNoApp) {
         if (tipoUsuario == null) {
             throw new IllegalArgumentException("Informe o tipo de cadastro.");
         }
@@ -55,33 +56,46 @@ public class CadastroEmailService {
         cadastros.removerExpirados(agora);
         var existente = cadastros.findByEmail(email);
         if (contasEmail.emUso(email)) {
-            return ResultadoInicio.EMAIL_EM_USO;
+            return new Inicio(true, null);
         }
         if (existente.filter(cadastro -> !cadastro.podeEnviar(agora, INTERVALO_REENVIO)).isPresent()) {
-            return ResultadoInicio.ACEITO;
+            return new Inicio(false, null);
         }
         UUID token = UUID.randomUUID();
+        UUID acompanhamento = acompanharNoApp && tipoUsuario == TipoCadastro.PACIENTE ? UUID.randomUUID() : null;
         CadastroPendente cadastro = existente.orElseGet(() -> new CadastroPendente(email));
-        cadastro.prepararEnvio(tipoUsuario, hash(token), agora,
+        cadastro.prepararEnvio(tipoUsuario, hash(token), acompanhamento == null ? null : hash(acompanhamento), agora,
                 agora.plus(Duration.ofHours(emailProperties.getConfirmacaoTtlHoras())));
         if (existente.isEmpty()) {
             entidades.persist(cadastro);
         }
         cadastros.flush();
         notificacoes.agendarInicioCadastro(email, tipoUsuario, token);
-        return ResultadoInicio.ACEITO;
+        return new Inicio(false, acompanhamento);
     }
 
     @Transactional
     public Confirmacao confirmar(UUID token, TipoCadastro tipoEsperado) {
-        CadastroPendente cadastro = buscarValido(token, tipoEsperado);
+        CadastroPendente cadastro = exigirValido(cadastros.findByTokenHash(hashObrigatorio(token)), tipoEsperado);
         cadastro.confirmar(relogio.instant().truncatedTo(ChronoUnit.MICROS), PRAZO_CONCLUSAO);
-        return new Confirmacao(cadastro.getEmail(), cadastro.getTipoUsuario(), cadastro.getExpiraEm());
+        return confirmacao(cadastro);
+    }
+
+    @Transactional
+    public Optional<Confirmacao> acompanhar(UUID acompanhamento) {
+        CadastroPendente cadastro = exigirValido(
+                cadastros.findByAcompanhamentoHash(hashObrigatorio(acompanhamento)), TipoCadastro.PACIENTE);
+        return cadastro.isConfirmado() ? Optional.of(confirmacao(cadastro)) : Optional.empty();
     }
 
     @Transactional
     public String consumir(UUID token, TipoCadastro tipo, String endereco) {
-        CadastroPendente cadastro = buscarValido(token, tipo);
+        String tokenHash = hashObrigatorio(token);
+        var pendente = cadastros.findByTokenHash(tokenHash);
+        if (pendente.isEmpty() && tipo == TipoCadastro.PACIENTE) {
+            pendente = cadastros.findByAcompanhamentoHash(tokenHash);
+        }
+        CadastroPendente cadastro = exigirValido(pendente, tipo);
         if (!cadastro.isConfirmado() || !cadastro.getEmail().equals(ContasEmail.normalizar(endereco))) {
             throw new IllegalArgumentException(LINK_INVALIDO);
         }
@@ -94,14 +108,22 @@ public class CadastroEmailService {
         return email;
     }
 
-    private CadastroPendente buscarValido(UUID token, TipoCadastro tipoEsperado) {
+    private CadastroPendente exigirValido(Optional<CadastroPendente> pendente, TipoCadastro tipoEsperado) {
+        return pendente.filter(cadastro -> !cadastro.expirou(relogio.instant()))
+                .filter(cadastro -> tipoEsperado == null || tipoEsperado == cadastro.getTipoUsuario())
+                .orElseThrow(() -> new IllegalArgumentException(LINK_INVALIDO));
+    }
+
+    private static String hashObrigatorio(UUID token) {
         if (token == null) {
             throw new IllegalArgumentException(LINK_INVALIDO);
         }
-        return cadastros.findByTokenHash(hash(token))
-                .filter(cadastro -> !cadastro.expirou(relogio.instant()))
-                .filter(cadastro -> tipoEsperado == null || tipoEsperado == cadastro.getTipoUsuario())
-                .orElseThrow(() -> new IllegalArgumentException(LINK_INVALIDO));
+        return hash(token);
+    }
+
+    private static Confirmacao confirmacao(CadastroPendente cadastro) {
+        return new Confirmacao(cadastro.getEmail(), cadastro.getTipoUsuario(), cadastro.getExpiraEm(),
+                cadastro.temAcompanhamento());
     }
 
     static String hash(UUID token) {
@@ -113,11 +135,7 @@ public class CadastroEmailService {
         }
     }
 
-    public enum ResultadoInicio {
-        ACEITO,
-        EMAIL_EM_USO
-    }
+    public record Inicio(boolean emailEmUso, UUID acompanhamento) {}
 
-    public record Confirmacao(String email, TipoCadastro tipoUsuario, Instant expiraEm) {
-    }
+    public record Confirmacao(String email, TipoCadastro tipoUsuario, Instant expiraEm, boolean continuarNoApp) {}
 }

@@ -1,5 +1,6 @@
 import {
   ConfirmacaoCadastroPaciente,
+  InicioCadastroPaciente,
   LoginResponse,
   MensagemPayload,
   PacienteAutocadastroPayload
@@ -38,8 +39,14 @@ export async function login(email: string, senha: string): Promise<LoginResponse
   return data;
 }
 
-export function iniciarCadastroPaciente(email: string): Promise<MensagemPayload> {
-  return apiClient.post('/cadastros/iniciar', { email: email.trim(), tipoUsuario: 'PACIENTE' });
+export function iniciarCadastroPaciente(email: string): Promise<InicioCadastroPaciente> {
+  return apiClient.post('/cadastros/iniciar', {
+    email: email.trim(), tipoUsuario: 'PACIENTE', acompanharNoApp: true
+  });
+}
+
+export function acompanharCadastroPaciente(acompanhamento: string): Promise<ConfirmacaoCadastroPaciente | undefined> {
+  return apiClient.post('/cadastros/acompanhar', { acompanhamento });
 }
 
 export function confirmarCadastroPaciente(token: string): Promise<ConfirmacaoCadastroPaciente> {
