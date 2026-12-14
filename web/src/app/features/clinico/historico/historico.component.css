@@ -182,6 +182,10 @@
   transform: translate(-50%, -50%);
 }
 
+:is(.linha__hit, .barra__hit):is(:hover, :focus-visible) {
+  z-index: 7;
+}
+
 .linha__hit::before {
   content: "";
   position: absolute;
