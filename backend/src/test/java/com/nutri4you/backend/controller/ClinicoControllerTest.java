@@ -153,6 +153,20 @@ class ClinicoControllerTest {
     }
 
     @Test
+    void agendaContaSexoNuloOuEmBrancoComoNaoInformado() throws Exception {
+        paciente.setSexo(null);
+        oculto.setSexo("");
+        pacienteRepository.save(paciente);
+        pacienteRepository.save(oculto);
+        relacoes.save(RelacaoClinica.criar(oculto, consulta.getNutricionista()));
+
+        mockMvc.perform(get("/api/v1/dashboard/consultas")
+                        .header("Authorization", "Bearer " + login()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.sexo[?(@.rotulo == 'Não informado')].quantidade", hasItem(2)));
+    }
+
+    @Test
     void consultasCanceladasNaoAparecemNoHistoricoNemNaAgenda() throws Exception {
         consulta.cancelar();
         consultaRepository.save(consulta);

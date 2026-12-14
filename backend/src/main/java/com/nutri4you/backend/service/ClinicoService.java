@@ -292,7 +292,7 @@ public class ClinicoService {
                 masculino++;
             } else if (sexo.equalsIgnoreCase("Feminino")) {
                 feminino++;
-            } else if (!sexo.isEmpty()) {
+            } else {
                 naoInformado++;
             }
         }

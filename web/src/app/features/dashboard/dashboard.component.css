@@ -187,6 +187,7 @@
 .donut__trilha { stroke: #e8eef2; }
 .donut__masculino { stroke: #349896; }
 .donut__feminino { stroke: var(--color-brand-primary); }
+.donut__nao-informado { stroke: #64748b; }
 
 .donut__total {
   font-family: var(--font-body);
@@ -226,6 +227,7 @@
 
 .ponto--masculino { background: #349896; }
 .ponto--feminino { background: var(--color-brand-primary); }
+.ponto--nao-informado { background: #64748b; }
 .ponto--masculino + i { color: #349896; }
 
 .barras {

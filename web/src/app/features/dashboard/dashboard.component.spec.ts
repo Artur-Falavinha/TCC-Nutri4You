@@ -28,6 +28,7 @@ describe('Badge de notificações do nutricionista', () => {
   let respostasVinculos: NotificacaoRespostaVinculo[];
   let resultados: NotificacaoResultadoExame[];
   let indisponivel: boolean;
+  let agenda: Agenda;
 
   beforeEach(() => {
     usuarioId = 910761;
@@ -36,12 +37,13 @@ describe('Badge de notificações do nutricionista', () => {
     respostasVinculos = [];
     resultados = [];
     indisponivel = false;
+    agenda = agendaVazia;
     TestBed.configureTestingModule({
       imports: [DashboardComponent, NotificacoesComponent],
       providers: [
         provideRouter([]),
         { provide: ToastService, useValue: jasmine.createSpyObj('ToastService', ['sucesso', 'erro']) },
-        { provide: ClinicoService, useValue: { agenda: () => of(agendaVazia) } },
+        { provide: ClinicoService, useValue: { agenda: () => of(agenda) } },
         { provide: AuthService, useValue: { fetchMe: () => of({ id: usuarioId }) } },
         { provide: ApiService, useValue: {
           get: (rota: string) => {
@@ -76,6 +78,22 @@ describe('Badge de notificações do nutricionista', () => {
     expect(sino.getAttribute('href')).toBe('/notificacoes');
     expect(sino.getAttribute('aria-label')).toBe('Notificações, 2 não lidas');
     expect(sino.querySelector('.badge')?.textContent?.trim()).toBe('2');
+    tela.destroy();
+  }));
+
+  it('desenha as três categorias de sexo e posiciona a fatia não informada após as demais', fakeAsync(() => {
+    agenda = { ...agendaVazia, sexo: [
+      { rotulo: 'Masculino', quantidade: 8 },
+      { rotulo: 'Feminino', quantidade: 10 },
+      { rotulo: 'Não informado', quantidade: 6 }
+    ] };
+    const tela = abrir(DashboardComponent);
+    const grafico: HTMLElement = tela.nativeElement.querySelector('.donut');
+    expect(grafico.querySelector('.donut__total')?.textContent).toBe('24');
+    expect(grafico.querySelectorAll('circle').length).toBe(4);
+    expect(grafico.querySelector('.legenda')?.textContent).toContain('Não informado · 6 (25%)');
+    const neutro = grafico.querySelector('.donut__nao-informado');
+    expect(Number(neutro?.getAttribute('stroke-dashoffset'))).toBeCloseTo(-tela.componentInstance.circunferencia * 0.75);
     tela.destroy();
   }));
 

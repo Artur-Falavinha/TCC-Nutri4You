@@ -17,6 +17,11 @@ export class DashboardComponent implements OnInit {
   readonly raio = 68;
   readonly circunferencia = 2 * Math.PI * 68;
   readonly linhasGrade = [16, 64, 112, 160, 208];
+  readonly categoriasSexo = [
+    { rotulo: 'Masculino', classe: 'masculino', icone: 'ph-gender-male' },
+    { rotulo: 'Feminino', classe: 'feminino', icone: 'ph-gender-female' },
+    { rotulo: 'Não informado', classe: 'nao-informado', icone: 'ph-question' }
+  ];
 
   agenda: Agenda | null = null;
   carregando = true;
@@ -59,7 +64,9 @@ export class DashboardComponent implements OnInit {
 
   deslocamento(rotulo: string): number {
     const total = this.totalPacientes() || 1;
-    const anteriores = rotulo === 'Feminino' ? this.quantidade('Masculino') : 0;
+    const indice = this.categoriasSexo.findIndex(categoria => categoria.rotulo === rotulo);
+    const anteriores = this.categoriasSexo.slice(0, Math.max(indice, 0))
+      .reduce((soma, categoria) => soma + this.quantidade(categoria.rotulo), 0);
     return -((anteriores / total) * this.circunferencia);
   }
 
