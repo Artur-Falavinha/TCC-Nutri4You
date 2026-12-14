@@ -8,8 +8,6 @@ import { ApiErrorResponse } from '../../../core/models/api-response.model';
 import { PacientesService } from '../../../core/services/pacientes.service';
 import { EstadoVazioComponent } from '../../../shared/components/estado-vazio/estado-vazio.component';
 import { FormAlertComponent } from '../../../shared/components/form-alert/form-alert.component';
-import { PatientTabsComponent } from '../../../shared/components/patient-tabs/patient-tabs.component';
-import { TituloPacienteComponent } from '../../../shared/components/avatar-paciente/titulo-paciente.component';
 import { UiButtonComponent } from '../../../shared/components/ui-button/ui-button.component';
 import { UiInputComponent } from '../../../shared/components/ui-input/ui-input.component';
 import { UiSelectComponent } from '../../../shared/components/ui-select/ui-select.component';
@@ -17,6 +15,7 @@ import { DataHoraClinicaPipe } from '../../../shared/pipes/data-hora-clinica.pip
 import { DialogoConfirmacaoComponent } from '../../../shared/components/dialogo-confirmacao/dialogo-confirmacao.component';
 import { CAMPOS_MEDIDAS, CampoMedida, ConsultaForm, STATUS_CONSULTA, decimal } from './consulta-form';
 import { Consulta, ConsultaPayload, ConsultasService, ModoPercentualGordura, PaginaConsultas } from './consultas.service';
+import { pacienteDaFicha, rotaDaFicha } from '../../pacientes/ficha-paciente.routes';
 
 const MENSAGENS_ACAO_CONSULTA = {
   inicio: 'Atendimento iniciado.',
@@ -29,7 +28,7 @@ type AcaoConsulta = keyof typeof MENSAGENS_ACAO_CONSULTA;
 
 @Component({
   selector: 'app-consultas',
-  imports: [DataHoraClinicaPipe, FormsModule, RouterLink, EstadoVazioComponent, PatientTabsComponent, TituloPacienteComponent, UiButtonComponent,
+  imports: [DataHoraClinicaPipe, FormsModule, RouterLink, EstadoVazioComponent, UiButtonComponent,
     UiInputComponent, UiSelectComponent, FormAlertComponent, DialogoConfirmacaoComponent],
   templateUrl: './consultas.component.html',
   styleUrl: './consultas.component.css'
@@ -44,7 +43,7 @@ export class ConsultasComponent implements OnInit {
   private readonly pacientes = inject(PacientesService);
   private readonly service = inject(ConsultasService);
   private readonly destroyRef = inject(DestroyRef);
-  patientId = Number(this.route.snapshot.paramMap.get('id'));
+  patientId = Number(rotaDaFicha(this.route).snapshot.paramMap.get('id'));
   readonly consultaId = this.route.snapshot.paramMap.has('consultaId')
     ? Number(this.route.snapshot.paramMap.get('consultaId')) : null;
   readonly editor = !!this.route.snapshot.data['editor'];
@@ -62,7 +61,6 @@ export class ConsultasComponent implements OnInit {
   ];
   readonly decimal = decimal;
   form = new ConsultaForm();
-  nome = '';
   carregando = true;
   carregado = false;
   salvando = false;
@@ -98,14 +96,14 @@ export class ConsultasComponent implements OnInit {
     if (this.salvando) return;
     this.carregando = true;
     this.erro = '';
+    const perfil = pacienteDaFicha(this.route);
     forkJoin({
-      paciente: this.pacientes.buscarPorId(this.patientId),
+      paciente: perfil ? of(perfil) : this.pacientes.buscarPorId(this.patientId),
       consulta: this.editor && this.consultaId !== null
         ? this.service.buscar(this.patientId, this.consultaId) : of(null),
       lista: !this.editor ? this.service.listar(this.patientId, pagina) : of(null)
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: ({ paciente, consulta, lista }) => {
-        this.nome = paciente.nome;
         if (consulta) {
           this.form.definirContextoAntropometrico(
             consulta.contextoClinico?.dataNascimento ?? paciente.dataNascimento ?? null,
@@ -217,7 +215,6 @@ export class ConsultasComponent implements OnInit {
 
     this.vinculoEncerrado = true;
     this.carregado = false;
-    this.nome = '';
     this.consultaAtual = null;
     this.lista = null;
     this.form = new ConsultaForm();

@@ -1,8 +1,4 @@
 <section class="workspace">
-  <header class="page-header">
-    <app-titulo-paciente [nome]="nome || 'Paciente'" [pacienteId]="nome ? patientId : null" />
-    @if (patientId) { <app-patient-tabs [patientId]="patientId" /> }
-  </header>
   <div class="canvas">
     @if (erro) {
       <p class="alert" role="alert">{{ erro }}</p>

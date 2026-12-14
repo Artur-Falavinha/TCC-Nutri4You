@@ -1,12 +1,9 @@
 <section class="workspace">
-    <header class="patient-header page-header">
-      <div>
+    @if (!hasRoutePatient) {
+      <header class="patient-header page-header">
         <app-titulo-paciente [nome]="data?.paciente?.nome || 'Pacientes'" [pacienteId]="data?.paciente ? patientId : null" />
-        @if (hasRoutePatient && patientId) {
-          <app-patient-tabs [patientId]="patientId" (reabrir)="cancel()" />
-        }
-      </div>
-    </header>
+      </header>
+    }
     <div class="form-canvas">
       @if (error) {
         <div id="anamnese-error" tabindex="-1" class="anamnese-alert anamnese-alert--error" role="alert">

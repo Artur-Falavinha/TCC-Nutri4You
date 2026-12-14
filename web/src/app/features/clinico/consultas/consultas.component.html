@@ -1,7 +1,3 @@
-<header class="page-header">
-  <app-titulo-paciente [nome]="nome || 'Paciente'" [pacienteId]="nome && !vinculoEncerrado ? patientId : null" />
-  @if (!vinculoEncerrado) { <app-patient-tabs [patientId]="patientId" /> }
-</header>
 <main class="canvas" [attr.aria-busy]="carregando || salvando">
   <app-form-alert [message]="erro" type="error" />
   @if (carregando) {

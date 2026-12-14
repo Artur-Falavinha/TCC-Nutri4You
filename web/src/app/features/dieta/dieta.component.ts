@@ -11,8 +11,6 @@ import { Paciente } from '../../core/models/paciente.models';
 import { PacientesService } from '../../core/services/pacientes.service';
 import { EstadoVazioComponent } from '../../shared/components/estado-vazio/estado-vazio.component';
 import { FormAlertComponent } from '../../shared/components/form-alert/form-alert.component';
-import { PatientTabsComponent } from '../../shared/components/patient-tabs/patient-tabs.component';
-import { TituloPacienteComponent } from '../../shared/components/avatar-paciente/titulo-paciente.component';
 import { UiButtonComponent } from '../../shared/components/ui-button/ui-button.component';
 import { UiInputComponent } from '../../shared/components/ui-input/ui-input.component';
 import { UiSelectComponent } from '../../shared/components/ui-select/ui-select.component';
@@ -38,6 +36,7 @@ import { Avaliacao, ClinicoService } from '../clinico/clinico.service';
 import { Anamnese, Answers } from '../anamnese/anamnese.models';
 import { AnamneseService } from '../anamnese/anamnese.service';
 import { DietaService } from './dieta.service';
+import { pacienteDaFicha, rotaDaFicha } from '../pacientes/ficha-paciente.routes';
 
 type TelaDieta = 'lista' | 'detalhe' | 'editor';
 type FiltrosBuscaAlimentos = { nome: string; categoria: string; pagina: number } | null;
@@ -61,7 +60,7 @@ const FORMATO_DATA_CLINICA = new Intl.DateTimeFormat('sv-SE', {
 
 @Component({
   selector: 'app-dieta',
-  imports: [DatePipe, NgTemplateOutlet, FormsModule, PatientTabsComponent, TituloPacienteComponent, FormAlertComponent,
+  imports: [DatePipe, NgTemplateOutlet, FormsModule, FormAlertComponent,
     EstadoVazioComponent, UiButtonComponent, UiInputComponent, UiSelectComponent, BuscaAlimentosComponent, DialogoConfirmacaoComponent],
   templateUrl: './dieta.component.html',
   styleUrl: './dieta.component.css'
@@ -74,7 +73,7 @@ export class DietaComponent implements OnInit {
   private readonly clinico = inject(ClinicoService);
   private readonly anamneses = inject(AnamneseService);
   private readonly destroyRef = inject(DestroyRef);
-  readonly patientId = Number(this.route.snapshot.paramMap.get('id'));
+  readonly patientId = Number(rotaDaFicha(this.route).snapshot.paramMap.get('id'));
 
   paciente: Pick<Paciente, 'nome'> & { dataNascimento?: string; sexo?: string } | null = null;
   anamnese: Anamnese | null = null;
@@ -235,8 +234,9 @@ export class DietaComponent implements OnInit {
     }
     this.carregando = true;
     this.erro = '';
+    const perfil = pacienteDaFicha(this.route);
     forkJoin({
-      paciente: this.pacientes.buscarPorId(this.patientId),
+      paciente: perfil ? of(perfil) : this.pacientes.buscarPorId(this.patientId),
       planos: this.dieta.listarPlanos(this.patientId),
       anamnese: this.anamneses.get(this.patientId).pipe(catchError(() => of(null))),
       historico: this.clinico.historico(this.patientId).pipe(catchError(() => of(null)))
@@ -408,6 +408,8 @@ export class DietaComponent implements OnInit {
       this.limparMensagens();
     });
   }
+
+  reabrirSecao(): void { this.voltarParaLista(); }
 
   voltarParaLista(): void {
     this.executarComDescarte(() => {

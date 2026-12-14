@@ -10,7 +10,6 @@ import { ClinicoService } from '../clinico/clinico.service';
 import { AnamneseService } from '../anamnese/anamnese.service';
 import { DietaComponent } from './dieta.component';
 import { DietaService } from './dieta.service';
-import { PatientTabsComponent } from '../../shared/components/patient-tabs/patient-tabs.component';
 import { Alimento, ItemEdicao, Nutrientes, PaginaAlimentos, Plano } from './dieta.models';
 
 describe('DietaComponent', () => {
@@ -623,12 +622,11 @@ describe('DietaComponent', () => {
     component.planoSelecionado = planoSalvo;
     component.tela = 'detalhe';
     fixture.detectChanges();
-    const tabs = fixture.debugElement.query(By.directive(PatientTabsComponent)).componentInstance as PatientTabsComponent;
-    tabs.reabrir.emit();
+    component.reabrirSecao();
     expect(component.tela).toBe('lista');
     component.abrirNovoRascunho();
     component.form.titulo = 'Alteração não salva';
-    tabs.reabrir.emit();
+    component.reabrirSecao();
     expect(component.modalDescartarAlteracoes).toBeTrue();
     expect(component.tela).toBe('editor');
     component.confirmarDescarte();

@@ -6,12 +6,11 @@ import { EMPTY, Observable, catchError, distinctUntilChanged, forkJoin, map, of,
 import { Paciente } from '../../../core/models/paciente.models';
 import { AuthService } from '../../../core/services/auth.service';
 import { PacientesService } from '../../../core/services/pacientes.service';
-import { PatientTabsComponent } from '../../../shared/components/patient-tabs/patient-tabs.component';
-import { TituloPacienteComponent } from '../../../shared/components/avatar-paciente/titulo-paciente.component';
 import { formatarDataBr } from '../../../shared/utils/data-br.util';
 import { AnamneseService } from '../../anamnese/anamnese.service';
 import { Answers } from '../../anamnese/anamnese.models';
 import { Consulta, ConsultasService, PaginaConsultas } from '../consultas/consultas.service';
+import { pacienteDaFicha, rotaDaFicha } from '../../pacientes/ficha-paciente.routes';
 
 interface UltimaConsulta {
   data: string;
@@ -20,7 +19,6 @@ interface UltimaConsulta {
 
 @Component({
   selector: 'app-dados-paciente',
-  imports: [TituloPacienteComponent, PatientTabsComponent],
   templateUrl: './dados.component.html',
   styleUrl: './dados.component.css'
 })
@@ -39,7 +37,7 @@ export class DadosComponent implements OnInit {
   erro = '';
 
   ngOnInit(): void {
-    this.route.paramMap.pipe(
+    rotaDaFicha(this.route).paramMap.pipe(
       map(params => Number(params.get('id'))),
       distinctUntilChanged(),
       switchMap(id => {
@@ -53,8 +51,9 @@ export class DadosComponent implements OnInit {
   }
 
   private carregarFicha(id: number): Observable<void> {
+    const perfil = pacienteDaFicha(this.route);
     return forkJoin({
-      paciente: this.pacientes.buscarPorId(id),
+      paciente: perfil ? of(perfil) : this.pacientes.buscarPorId(id),
       anamnese: this.anamnese.get(id),
       consulta: this.ultimaRealizada(id).pipe(
         map(consulta => ({ consulta, falhou: false })),
