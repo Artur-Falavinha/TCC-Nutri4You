@@ -3,13 +3,11 @@
   flex-direction: column;
   flex: 1 0 auto;
   min-width: 0;
-  min-height: 100%;
   background: transparent;
   --ui-label-transform: none;
   --ui-label-spacing: 0;
   --ui-input-padding: 10px 12px;
 }
-.page-header { padding: var(--space-24) var(--space-40); background: var(--color-surface-card); border-bottom: var(--border-width-hairline) solid var(--color-border-default); }
 h2, h3, p, dl, dd { margin: 0; }
 h2, h3 { font-family: var(--font-heading); letter-spacing: 0; overflow-wrap: anywhere; }
 h2 { font-size: 24px; line-height: 1.4; }
@@ -67,7 +65,7 @@ textarea::placeholder { color: var(--color-text-muted); }
   .toolbar { flex-wrap: wrap; }
 }
 @media (max-width: 720px) {
-  .page-header, .canvas { padding-inline: var(--space-16); }
+  .canvas { padding-inline: var(--space-16); }
   h2 { font-size: 22px; }
   .toolbar { gap: 16px; }
   .toolbar > .action, .actions { width: 100%; }
@@ -82,5 +80,8 @@ textarea::placeholder { color: var(--color-text-muted); }
 }
 
 .consulta-row .actions { flex-wrap: wrap; align-items: center; max-width: min(100%, 18rem); }
-.consulta-row .actions small { flex: 0 0 100%; order: 1; line-height: 1.5; }
 .action:disabled { opacity: .5; cursor: not-allowed; filter: none; }
+.inicio-consulta { display: inline-flex; }
+.inicio-consulta > .action { width: 100%; }
+.inicio-consulta[title] { cursor: not-allowed; }
+.inicio-consulta[title] > .action:disabled { pointer-events: none; }

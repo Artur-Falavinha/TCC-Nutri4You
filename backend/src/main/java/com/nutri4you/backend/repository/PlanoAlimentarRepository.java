@@ -32,6 +32,7 @@ public interface PlanoAlimentarRepository extends JpaRepository<PlanoAlimentar, 
             select p from PlanoAlimentar p
             where p.paciente.id = :pacienteId
               and (p.status = 'PUBLICADO' or (p.status = 'SUBSTITUIDO' and p.substituidaEm is not null))
+              and (p.substituidaEm is null or p.substituidaEm >= :inicio)
               and (p.vigenciaInicio is null or p.vigenciaInicio <= :fim)
               and (p.vigenciaFim is null or p.vigenciaFim >= :inicio)
             order by p.id desc

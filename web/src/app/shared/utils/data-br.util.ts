@@ -30,3 +30,12 @@ export function horarioCivilIso(dataHora: string): string {
   const partes = /^\d{4}-\d{2}-\d{2}T((?:[01]\d|2[0-3]):[0-5]\d)(?::[0-5]\d(?:\.\d{1,9})?)?$/.exec(dataHora);
   return partes && dataIsoValida(dataHora.slice(0, 10)) ? partes[1] : '';
 }
+
+const formatoDataHoraClinica = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+});
+
+export function dataHoraClinicaAtual(instante = Date.now()): string {
+  return formatoDataHoraClinica.format(instante).replace(' ', 'T');
+}

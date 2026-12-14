@@ -10,10 +10,8 @@ import { ApiResponse } from '../models/api-response.model';
  * Centraliza a URL base (por ambiente) para que nenhuma feature precise
  * conhecer o host/porta do backend.
  *
- * Sprint 1: cobre apenas o necessário para consumir o endpoint de health check.
- * Sprint 2 em diante: interceptors cuidam de token JWT e normalização de erro
- * (ver core/interceptors), então os serviços de feature não precisam repetir
- * esse tratamento.
+ * Extrai os dados do envelope padrão nas respostas JSON e permite baixar arquivos.
+ * Os interceptors em core/interceptors cuidam do token JWT e da normalização de erros.
  */
 @Injectable({ providedIn: 'root' })
 export class ApiService {

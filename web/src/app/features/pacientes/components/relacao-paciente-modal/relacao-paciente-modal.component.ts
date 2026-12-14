@@ -17,7 +17,7 @@ export class RelacaoPacienteModalComponent {
   @Input({ required: true }) paciente!: Paciente;
   @Input({ required: true }) acao!: AcaoRelacao;
   @Output() fechar = new EventEmitter<void>();
-  @Output() concluido = new EventEmitter<void>();
+  @Output() concluido = new EventEmitter<string>();
 
   private readonly pacientesService = inject(PacientesService);
 
@@ -50,7 +50,7 @@ export class RelacaoPacienteModalComponent {
         : this.pacientesService.vincularPaciente(this.paciente.id);
 
     request.pipe(finalize(() => (this.loading = false))).subscribe({
-      next: () => this.concluido.emit(),
+      next: mensagem => this.concluido.emit(mensagem),
       error: (error: ApiErrorResponse) => {
         this.erro = error.message || (this.acao === 'desvincular'
           ? 'Não foi possível encerrar o vínculo. Tente novamente.'

@@ -6,6 +6,8 @@ import { useCallback, useRef, useState, type ComponentRef } from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
+  Keyboard,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -29,8 +31,6 @@ import { dataIsoDaClinica, formatDateFromDate } from '../../core/utils/date-mask
 import {
   formatDate,
   formatGrams,
-  formatNutrient,
-  formatNutrientAmount,
   formatTime,
   nutrientEntries
 } from '../../features/dieta/dieta.formatters';
@@ -39,6 +39,7 @@ import { addWater, getActiveMealPlan, getHydrationProgress } from '../../feature
 import { RootStackParamList } from '../../navigation/types';
 import { colors, fontFamily, radius, shadows, spacing } from '../../theme/tokens';
 import { NutrientSummaryCard } from './components/NutrientSummaryCard';
+import { ExpandableDetails } from './components/ExpandableDetails';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Dieta'>;
 
@@ -77,6 +78,10 @@ function errorMessage(error: unknown): string {
   return error instanceof ApiError
     ? error.message
     : 'Não foi possível carregar sua dieta. Tente novamente.';
+}
+
+function formatLiters(ml: number): string {
+  return `${(ml / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 3 })} L`;
 }
 
 function MealCategoryIcon({ mealName }: { mealName: string }) {
@@ -150,37 +155,66 @@ function PrescribedFood({ item, itemKey, onOpenSubstitutes }: PrescribedFoodProp
 
   return (
     <View style={styles.foodItem} testID={`meal-food-${itemKey}`}>
-      <FoodPortion food={item} />
-      <View style={styles.foodActions}>
+      <Pressable
+        style={({ pressed }) => [styles.foodDetailsBtn, pressed && styles.pressed]}
+        onPress={() => setExpanded(current => !current)}
+        accessibilityRole="button"
+        accessibilityLabel={`Informações nutricionais de ${item.alimento.nome}`}
+        accessibilityState={{ expanded }}
+        aria-expanded={expanded}
+        aria-controls={expanded ? nutritionId : undefined}
+      >
+        <View style={styles.foodPortion}><FoodPortion food={item} /></View>
+        <Feather name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color={colors.brandDeep} aria-hidden />
+      </Pressable>
+      <ExpandableDetails expanded={expanded} nativeID={nutritionId}>
+        <FoodNutrition nutrients={item.nutrientes} />
+      </ExpandableDetails>
+      {item.substitutos?.length ? (
         <Pressable
-          style={({ pressed }) => [styles.foodActionBtn, pressed && styles.pressed]}
-          onPress={() => setExpanded(current => !current)}
+          style={({ pressed }) => [styles.swapActionBtn, pressed && styles.pressed]}
+          onPress={onOpenSubstitutes}
           accessibilityRole="button"
-          accessibilityLabel={`Informações nutricionais de ${item.alimento.nome}`}
-          accessibilityState={{ expanded }}
-          aria-expanded={expanded}
-          aria-controls={expanded ? nutritionId : undefined}
+          accessibilityLabel={`Ver substitutos de ${item.alimento.nome}`}
+          testID={`meal-swap-button-${itemKey}`}
         >
-          <Text style={styles.foodActionText}>{expanded ? '− Informações' : '+ Informações'}</Text>
+          <View style={styles.swapActionContent}>
+            <Feather name="repeat" size={14} color={colors.brandDeep} aria-hidden />
+            <Text style={styles.swapActionText}>Ver substitutos</Text>
+          </View>
         </Pressable>
-        {item.substitutos?.length ? (
-          <Pressable
-            style={({ pressed }) => [styles.foodActionBtn, styles.swapActionBtn, pressed && styles.pressed]}
-            onPress={onOpenSubstitutes}
-            accessibilityRole="button"
-            accessibilityLabel={`Ver substitutos de ${item.alimento.nome}`}
-            testID={`meal-swap-button-${itemKey}`}
-          >
-            <Feather name="repeat" size={16} color={colors.brandDeep} aria-hidden />
-            <Text style={styles.foodActionText}>Ver substitutos</Text>
-          </Pressable>
-        ) : null}
-      </View>
-      {expanded ? (
-        <View nativeID={nutritionId}>
-          <FoodNutrition nutrients={item.nutrientes} />
-        </View>
       ) : null}
+    </View>
+  );
+}
+
+function MealNutrition({ meal }: { meal: Meal }) {
+  const [expanded, setExpanded] = useState(false);
+  const nutritionId = `meal-nutrition-${meal.id}`;
+  const summary = [
+    `${Math.round(meal.totais.kcal)} kcal`,
+    `${Math.round(meal.totais.proteinas)} g proteínas`,
+    `${Math.round(meal.totais.carboidratos)} g carboidratos`,
+    `${Math.round(meal.totais.gorduras)} g gorduras`
+  ].join(' · ');
+  return (
+    <View style={styles.mealNutrition}>
+      <Text style={styles.mealNutritionSummary}>{summary}</Text>
+      <Pressable
+        style={({ pressed }) => [styles.nutritionDetailsBtn, pressed && styles.pressed]}
+        onPress={() => setExpanded(current => !current)}
+        accessibilityRole="button"
+        accessibilityLabel={`Detalhes nutricionais de ${meal.nome}`}
+        accessibilityState={{ expanded }}
+        aria-expanded={expanded}
+        aria-controls={expanded ? nutritionId : undefined}
+      >
+        <Text style={styles.nutritionDetailsText}>Detalhes nutricionais</Text>
+        <Feather name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={colors.brandDeep} aria-hidden />
+      </Pressable>
+      <ExpandableDetails expanded={expanded} nativeID={nutritionId}>
+        <FoodNutrition nutrients={meal.totais} />
+      </ExpandableDetails>
     </View>
   );
 }
@@ -208,6 +242,11 @@ export function MealPlanScreen({ navigation }: Props) {
   const [hydration, setHydration] = useState<HydrationProgress | null>(null);
   const [hydrationError, setHydrationError] = useState('');
   const [savingWater, setSavingWater] = useState(false);
+  const [waterAmount, setWaterAmount] = useState('');
+  const waterSending = useRef(false);
+  const [waterEditorOpen, setWaterEditorOpen] = useState(false);
+  const [waterError, setWaterError] = useState('');
+  const waterInputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const { executar } = useCargaVigente();
   const revisaoAgua = useRef(0);
 
@@ -239,19 +278,35 @@ export function MealPlanScreen({ navigation }: Props) {
   useAtualizacaoDieta(recarregarPlano);
 
   const registrarAgua = async () => {
-    if (!hydration || savingWater) return;
+    if (!hydration || waterSending.current) return;
+    const quantidadeMl = Number(waterAmount.trim());
+    if (!/^\d+$/.test(waterAmount.trim()) || quantidadeMl < 1 || quantidadeMl > 1000) {
+      setWaterError('Informe uma quantidade inteira entre 1 e 1000 ml.');
+      return;
+    }
+    waterSending.current = true;
     setSavingWater(true);
-    setHydrationError('');
+    setWaterError('');
     try {
-      const agua = await addWater();
+      const agua = await addWater(quantidadeMl);
       revisaoAgua.current += 1;
       if (diaClinica.current === agua.data) setHydration(agua);
+      setWaterAmount('');
+      Keyboard.dismiss();
+      setWaterEditorOpen(false);
       toast.sucesso('Consumo de água registrado.');
     } catch (failure) {
-      toast.erro(failure instanceof ApiError ? failure.message : 'Não foi possível registrar a água.');
+      setWaterError(failure instanceof ApiError ? failure.message : 'Não foi possível registrar a água.');
     } finally {
+      waterSending.current = false;
       setSavingWater(false);
     }
+  };
+
+  const fecharRegistroAgua = () => {
+    if (waterSending.current) return;
+    Keyboard.dismiss();
+    setWaterEditorOpen(false);
   };
 
   const signOut = async () => {
@@ -329,6 +384,7 @@ export function MealPlanScreen({ navigation }: Props) {
       />
 
       <ScrollView
+        keyboardShouldPersistTaps="handled"
         style={styles.scroll}
         contentContainerStyle={[styles.content, { paddingHorizontal: recuoHorizontal, maxWidth: wide ? 760 : 560 }]}
         refreshControl={
@@ -405,9 +461,9 @@ export function MealPlanScreen({ navigation }: Props) {
         ) : error && !plan ? null : !plan ? (
           <View style={styles.stateCard} testID="meal-plan-empty">
             <View style={styles.sectionIcon}><Feather name="file-text" size={20} color={colors.brand} aria-hidden /></View>
-            <Text style={styles.stateTitle} accessibilityRole="header">Nenhuma dieta ativa</Text>
+            <Text style={styles.stateTitle} accessibilityRole="header">Aguardando nova prescrição</Text>
             <Text style={[styles.bodyText, styles.centered]}>
-              Um plano publicado e dentro da vigência aparecerá aqui.
+              Você está sem dieta ativa. A nova prescrição aparecerá aqui quando seu nutricionista publicar um plano vigente.
             </Text>
           </View>
         ) : (
@@ -457,9 +513,6 @@ export function MealPlanScreen({ navigation }: Props) {
               ) : (
                 <View style={styles.mealCardsList}>
                   {visibleMeals.map((meal) => {
-                    const mealSummaryHeadline =
-                      meal.itens.map((item) => item.alimento.nome).join(', ') || meal.nome;
-
                     return (
                       <View
                         key={meal.id}
@@ -478,24 +531,10 @@ export function MealPlanScreen({ navigation }: Props) {
                               </Text>
                               <Text style={styles.mealTime}>{formatTime(meal.horario)}</Text>
                             </View>
-                            <Text style={styles.mealHeadline} numberOfLines={2}>
-                              {mealSummaryHeadline}
-                            </Text>
-                            <View style={styles.mealMacroBadgesRow}>
-                              <View style={styles.mealMacroBadge}>
-                                <Text style={styles.mealMacroBadgeText}>
-                                  {Math.round(meal.totais.kcal)} KCAL
-                                </Text>
-                              </View>
-                              <View style={styles.mealMacroBadge}>
-                                <Text style={styles.mealMacroBadgeText}>
-                                  {Math.round(meal.totais.proteinas)}G PROTEÍNA
-                                </Text>
-                              </View>
-                            </View>
                           </View>
                         </View>
 
+                        <MealNutrition meal={meal} />
                         <View style={styles.mealItemsDivider} />
 
                         {meal.itens.map((item) => (
@@ -509,14 +548,6 @@ export function MealPlanScreen({ navigation }: Props) {
                             }}
                           />
                         ))}
-                        <View style={styles.mealTotals}>
-                          <Text style={styles.mealTotalsTitle}>Total da refeição</Text>
-                          <Text style={styles.mealTotalsText}>
-                            {formatNutrient(meal.totais.kcal)} kcal · {formatNutrient(meal.totais.proteinas)} g proteínas ·{' '}
-                            {formatNutrient(meal.totais.carboidratos)} g carboidratos · {formatNutrient(meal.totais.gorduras)} g gorduras ·{' '}
-                            Fibras {formatNutrientAmount(meal.totais.fibras)}
-                          </Text>
-                        </View>
                       </View>
                     );
                   })}
@@ -544,14 +575,16 @@ export function MealPlanScreen({ navigation }: Props) {
                 )}
                 <View style={wide && styles.summaryColumnWide}>
                   <NutrientSummaryCard
-                    title="Totais diários"
-                    subtitle="Progresso diário em relação às metas prescritas"
+                    title="Resumo nutricional do dia"
+                    subtitle="Totais dos alimentos prescritos para este dia."
                     nutrients={dailyTotals}
-                    goals={plan.metas}
                   />
                 </View>
               </View>
             ) : null}
+
+          </View>
+        )}
 
             <View style={styles.hydrationCard} testID="hydration-tracker-card">
               <View style={styles.hydrationTopRow}>
@@ -562,11 +595,16 @@ export function MealPlanScreen({ navigation }: Props) {
                   <Text style={styles.hydrationTitle} accessibilityRole="header" aria-level={2}>Hidratação</Text>
                   <Text style={styles.hydrationSubtitle}>
                     {hydration
-                      ? `${(hydration.consumidoMl / 1000).toFixed(1)}L de ${(hydration.metaMl / 1000).toFixed(1)}L atingidos`
+                      ? `${formatLiters(hydration.consumidoMl)} registrados${hydration.metaMl > 0 ? ` de ${formatLiters(hydration.metaMl)} estimados` : ''}`
                       : 'Registro de hidratação indisponível'}
                   </Text>
                 </View>
               </View>
+              {hydration && <Text style={styles.hydrationSubtitle}>
+                {hydration.metaMl > 0
+                  ? 'Meta estimada: 35 ml/kg, com base no último peso avaliado. Confirme a orientação com seu nutricionista.'
+                  : 'Sem peso avaliado para estimar a meta. Você pode registrar seu consumo normalmente.'}
+              </Text>}
               {hydrationError ? (
                 <Text style={styles.errorText} accessibilityRole="alert">{hydrationError}</Text>
               ) : null}
@@ -590,23 +628,77 @@ export function MealPlanScreen({ navigation }: Props) {
                   styles.primaryButton, styles.hydrationButton,
                   (!hydration || savingWater) && styles.hydrationButtonDisabled, pressed && styles.pressed
                 ]}
-                onPress={() => void registrarAgua()}
+                onPress={() => { setWaterError(''); setWaterEditorOpen(true); }}
                 disabled={!hydration || savingWater}
                 accessibilityRole="button"
-                accessibilityState={{ disabled: !hydration || savingWater, busy: savingWater }}
-                accessibilityLabel="Adicionar Água"
-                testID="hydration-add-button"
+                accessibilityState={{ disabled: !hydration || savingWater }}
+                accessibilityLabel="Adicionar água"
+                testID="hydration-open-button"
               >
-                {savingWater ? (
-                  <ActivityIndicator color={colors.white} />
-                ) : (
-                  <Text style={styles.primaryButtonText}>+ Adicionar Água</Text>
-                )}
+                <Text style={styles.primaryButtonText}>Adicionar água</Text>
               </Pressable>
             </View>
-          </View>
-        )}
       </ScrollView>
+
+      {waterEditorOpen ? <Modal
+        visible
+        transparent
+        presentationStyle="overFullScreen"
+        animationType="none"
+        supportedOrientations={['portrait', 'portrait-upside-down', 'landscape']}
+        onRequestClose={fecharRegistroAgua}
+        onShow={() => waterInputRef.current?.focus()}
+        aria-labelledby="hydration-entry-title"
+        testID="hydration-entry-modal"
+      >
+        <SafeAreaView style={styles.waterEditorBackdrop}>
+          <KeyboardAvoidingView style={styles.waterEditorLayout} enabled={Platform.OS === 'ios'} behavior="padding">
+            <View style={styles.waterEditorCard} accessibilityViewIsModal testID="hydration-entry-card">
+            <ScrollView style={styles.modalScroll} contentContainerStyle={styles.waterEditorContent} keyboardShouldPersistTaps="handled">
+              <View style={styles.modalHeader}>
+                <Text nativeID="hydration-entry-title" style={styles.modalTitle} accessibilityRole="header">Registrar água</Text>
+                <Pressable
+                  style={styles.modalCloseBtn}
+                  onPress={fecharRegistroAgua}
+                  disabled={savingWater}
+                  accessibilityRole="button"
+                  accessibilityLabel="Fechar registro de água"
+                  testID="hydration-close-button"
+                >
+                  <Feather name="x" size={22} color={colors.brandDeep} aria-hidden />
+                </Pressable>
+              </View>
+              <Text style={styles.hydrationSubtitle}>Quanto de água você tomou? (ml)</Text>
+              <TextInput
+                ref={waterInputRef}
+                style={styles.hydrationInput}
+                value={waterAmount}
+                onChangeText={setWaterAmount}
+                keyboardType="number-pad"
+                inputMode="numeric"
+                placeholder="Ex.: 300"
+                placeholderTextColor={colors.textSecondary}
+                editable={!savingWater}
+                accessibilityLabel="Quantidade de água em mililitros"
+                testID="hydration-amount-input"
+              />
+              {waterError ? <Text style={styles.errorText} accessibilityRole="alert">{waterError}</Text> : null}
+              <Pressable
+                style={({ pressed }) => [styles.primaryButton, savingWater && styles.hydrationButtonDisabled, pressed && styles.pressed]}
+                onPress={() => void registrarAgua()}
+                disabled={savingWater}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: savingWater, busy: savingWater }}
+                accessibilityLabel="Registrar água"
+                testID="hydration-add-button"
+              >
+                {savingWater ? <ActivityIndicator color={colors.white} /> : <Text style={styles.primaryButtonText}>Registrar água</Text>}
+              </Pressable>
+            </ScrollView>
+            </View>
+          </KeyboardAvoidingView>
+        </SafeAreaView>
+      </Modal> : null}
 
       {swapItem?.substitutos?.length ? <Modal
         visible
@@ -751,26 +843,24 @@ const styles = StyleSheet.create({
     color: colors.brandDeep, backgroundColor: colors.confirmedBackground, borderRadius: radius.sm,
     paddingHorizontal: spacing.xs, paddingVertical: 2, fontFamily: fontFamily.bold, fontSize: 12, fontVariant: ['tabular-nums']
   },
-  mealHeadline: { color: colors.textSecondary, fontFamily: fontFamily.regular, fontSize: 14, lineHeight: 20 },
-  mealMacroBadgesRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xxs, paddingTop: spacing.xxs },
-  mealMacroBadge: { backgroundColor: colors.pageAlt, borderRadius: radius.sm, paddingHorizontal: spacing.xs, paddingVertical: 2 },
-  mealMacroBadgeText: { color: colors.text, fontFamily: fontFamily.bold, fontSize: 11, lineHeight: 16, fontVariant: ['tabular-nums'] },
+  mealNutrition: { gap: spacing.xxs },
+  mealNutritionSummary: { color: colors.brandDeep, fontFamily: fontFamily.semibold, fontSize: 13, lineHeight: 21 },
+  nutritionDetailsBtn: { alignSelf: 'flex-start', minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  nutritionDetailsText: { color: colors.brandDeep, fontFamily: fontFamily.bold, fontSize: 12, lineHeight: 18 },
   mealItemsDivider: { height: 1, backgroundColor: colors.border },
   foodItem: { gap: spacing.xxs, borderBottomWidth: 1, borderBottomColor: colors.border, paddingBottom: spacing.xs },
   foodRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', gap: spacing.xs },
   foodName: { flexGrow: 1, flexShrink: 1, flexBasis: 140, color: colors.text, fontFamily: fontFamily.bold, fontSize: 15, lineHeight: 22 },
   foodMeta: { color: colors.textSecondary, fontFamily: fontFamily.regular, fontSize: 13, lineHeight: 19 },
   foodQuantity: { flexShrink: 1, color: colors.brandDeep, fontFamily: fontFamily.bold, fontSize: 14, lineHeight: 22, fontVariant: ['tabular-nums'] },
-  foodActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xxs },
-  foodActionBtn: {
-    minHeight: 48, maxWidth: '100%', flexDirection: 'row', alignItems: 'center',
-    gap: spacing.xs, paddingHorizontal: spacing.xs, paddingVertical: spacing.xxs, borderRadius: radius.md
+  foodDetailsBtn: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: spacing.xs, borderRadius: radius.sm },
+  foodPortion: { flex: 1, minWidth: 0 },
+  swapActionBtn: { alignSelf: 'flex-end', maxWidth: '100%', minHeight: 44, justifyContent: 'center' },
+  swapActionContent: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.xxs, minHeight: 32,
+    backgroundColor: colors.confirmedBackground, borderRadius: radius.sm, paddingHorizontal: spacing.xs, paddingVertical: spacing.xxs
   },
-  swapActionBtn: { backgroundColor: colors.confirmedBackground },
-  foodActionText: { flexShrink: 1, color: colors.brandDeep, fontFamily: fontFamily.bold, fontSize: 14, lineHeight: 20 },
-  mealTotals: { backgroundColor: colors.confirmedBackground, borderRadius: radius.md, padding: spacing.sm, gap: spacing.xxs },
-  mealTotalsTitle: { color: colors.brandDeep, fontFamily: fontFamily.bold, fontSize: 13 },
-  mealTotalsText: { color: colors.text, fontFamily: fontFamily.regular, fontSize: 13, lineHeight: 20 },
+  swapActionText: { flexShrink: 1, color: colors.brandDeep, fontFamily: fontFamily.bold, fontSize: 12, lineHeight: 18 },
   hydrationCard: {
     backgroundColor: colors.card, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border,
     padding: spacing.md, gap: spacing.md, ...shadows.card
@@ -786,6 +876,20 @@ const styles = StyleSheet.create({
   hydrationProgressTrack: { height: 8, backgroundColor: colors.border, borderRadius: radius.pill, overflow: 'hidden' },
   hydrationProgressFill: { height: '100%', backgroundColor: colors.brand, borderRadius: radius.pill },
   hydrationButton: { alignSelf: 'stretch' },
+  waterEditorBackdrop: { flex: 1, backgroundColor: colors.overlay },
+  waterEditorLayout: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.md },
+  waterEditorCard: {
+    width: '100%', maxWidth: 420, maxHeight: '100%', flexShrink: 1,
+    backgroundColor: colors.card, borderRadius: radius.xl,
+    borderWidth: 1, borderColor: colors.border, ...shadows.card
+  },
+  waterEditorContent: {
+    padding: spacing.md, gap: spacing.sm
+  },
+  hydrationInput: {
+    borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm,
+    padding: spacing.sm, minHeight: 48, color: colors.text, fontFamily: fontFamily.regular
+  },
   hydrationButtonDisabled: { opacity: 0.56 },
   modalBackdrop: {
     flex: 1, backgroundColor: colors.overlay, alignItems: 'center', justifyContent: 'center', padding: spacing.md

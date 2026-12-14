@@ -1,6 +1,18 @@
 import { ConsultaForm, numero } from './consulta-form';
 
 describe('ConsultaForm', () => {
+  it('disponibiliza sete pregas apenas na faixa válida na data da consulta', () => {
+    const casos: [string | null, string | null, boolean][] = [
+      ['2007-01-15', 'Masculino', true], ['2007-01-16', 'Masculino', false],
+      ['1963-01-16', 'M', true], ['1963-01-15', 'M', false],
+      ['1969-01-16', 'Feminino', true], ['1969-01-15', 'Feminino', false],
+      [null, 'M', false], ['1990-01-01', null, false]
+    ];
+    for (const [nascimento, sexo, esperado] of casos) {
+      form.definirContextoAntropometrico(nascimento, sexo);
+      expect(form.permiteCalculoAutomatico).withContext(`${nascimento} / ${sexo}`).toBe(esperado);
+    }
+  });
   let form: ConsultaForm;
   beforeEach(() => { form = new ConsultaForm(); form.dataHora = '2025-01-15T14:30'; form.status = 'REALIZADA'; });
 

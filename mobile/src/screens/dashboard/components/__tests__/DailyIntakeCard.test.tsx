@@ -29,7 +29,7 @@ describe('Cumprimento da dieta na home', () => {
     tree = undefined;
   });
 
-  it('mostra zero, percentuais por nutriente, 100% e a desmarcação mantendo as metas separadas', () => {
+  it('mostra zero, percentuais por nutriente, 100% e a desmarcação em relação ao prescrito', () => {
     const medidas = (kcal: number, proteina: number, carboidratos: number) => ({
       calorias: { consumido: kcal, prescrito: 400, meta: 2_000 },
       proteinas: { consumido: proteina, prescrito: 40, meta: 100 },
@@ -43,6 +43,32 @@ describe('Cumprimento da dieta na home', () => {
     expect(indicadores()).toEqual(['100%', '100%', '100%']);
     exibir(medidas(300, 20, 20));
     expect(indicadores()).toEqual(['75%', '50%', '25%']);
+  });
+
+  it('navega entre proteínas/carboidratos e gorduras/fibras sem exibir metas duplicadas', () => {
+    exibir({
+      calorias: { consumido: 400, prescrito: 1000, meta: 2000 },
+      proteinas: { consumido: 20, prescrito: 40 },
+      carboidratos: { consumido: 50, prescrito: 100 },
+      gorduras: { consumido: 15, prescrito: 60 },
+      fibras: { consumido: null, prescrito: null }
+    });
+    const textos = () => tree!.root.findAllByType(Text).map(item => item.props.children);
+    expect(textos()).toContain('Proteínas');
+    expect(textos()).not.toContain('Gorduras');
+    expect(JSON.stringify(tree!.toJSON())).not.toContain('Meta:');
+    expect(JSON.stringify(tree!.toJSON())).toContain('Prescrito:');
+    expect(JSON.stringify(tree!.toJSON())).toContain('Atingido:');
+    expect(tree!.root.findByProps({ accessibilityLabel: 'Ver nutrientes anteriores' }).props.disabled).toBe(true);
+    act(() => tree!.root.findByProps({ accessibilityLabel: 'Ver próximos nutrientes' }).props.onPress());
+    expect(textos()).toContain('Gorduras');
+    expect(textos()).toContain('Fibras');
+    expect(textos()).not.toContain('Proteínas');
+    expect(indicadores()).toEqual(['40%', '25%', '—']);
+    expect(tree!.root.findByProps({ accessibilityLabel: 'Ver próximos nutrientes' }).props.disabled).toBe(true);
+    act(() => tree!.root.findByProps({ accessibilityLabel: 'Ver nutrientes anteriores' }).props.onPress());
+    expect(textos()).toContain('Proteínas');
+    expect(textos()).not.toContain('Gorduras');
   });
 
   it('mostra nutrientes ausentes e total zero como indisponíveis e limita valores fora da faixa', () => {
@@ -67,6 +93,6 @@ describe('Cumprimento da dieta na home', () => {
     });
     await act(async () => botao.props.onPress());
     expect(tree!.root.findAllByType(Text).some(item => typeof item.props.children === 'string'
-      && item.props.children.includes('Os totais prescritos podem variar em relação às metas'))).toBe(true);
+      && item.props.children.includes('com o total prescrito para a data selecionada'))).toBe(true);
   });
 });

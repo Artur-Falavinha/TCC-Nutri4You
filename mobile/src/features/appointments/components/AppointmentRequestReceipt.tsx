@@ -41,6 +41,7 @@ export function AppointmentRequestReceipt({ consulta, reagendamento, duracao, fo
               <Text style={styles.statusTitulo}>Vínculo pendente</Text>
               <Text style={styles.descricao}>
                 Quando o nutricionista aceitar a primeira consulta, o horário será confirmado e o vínculo será criado.
+                Dietas vigentes e futuras de outros profissionais serão encerradas e você aguardará uma nova prescrição.
               </Text>
             </>
           ) : pendente && (

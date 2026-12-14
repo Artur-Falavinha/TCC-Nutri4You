@@ -48,13 +48,30 @@
           <ul class="dia-calendario__horarios">
             @for (item of dia.itens; track item.chave) {
               <li class="compromisso" [attr.data-estado]="item.estado.estilo">
-                <time>{{ item.horario }}</time><span class="compromisso__fim">–{{ item.fim }}</span>
+                <div class="compromisso__horario">
+                  <time>{{ item.horario }}</time><span class="compromisso__fim">–{{ item.fim }}</span>
+                </div>
+                @if (item.solicitacao; as solicitacao) {
+                  <div class="compromisso__acoes">
+                    <button type="button" class="compromisso__acao compromisso__confirmar" title="Confirmar consulta"
+                      [attr.aria-label]="'Confirmar consulta de ' + solicitacao.pacienteNome + ' às ' + item.horario"
+                      (click)="pedirDecisao(solicitacao, true)">
+                      <i class="ph ph-check" aria-hidden="true"></i>
+                    </button>
+                    <button type="button" class="compromisso__acao compromisso__recusar" title="Cancelar solicitação"
+                      [attr.aria-label]="'Cancelar solicitação de ' + solicitacao.pacienteNome + ' às ' + item.horario"
+                      (click)="pedirDecisao(solicitacao, false)">
+                      <i class="ph ph-x" aria-hidden="true"></i>
+                    </button>
+                  </div>
+                }
                 <span class="compromisso__estado">{{ item.estado.rotulo }}</span>
                 @if (item.paciente) { <strong class="compromisso__paciente">{{ item.paciente }}</strong> }
-                @if (item.googleAgendaUrl) {
-                  <a class="compromisso__google" [href]="item.googleAgendaUrl" target="_blank" rel="noopener noreferrer"
-                    [attr.aria-label]="'Adicionar consulta de ' + item.paciente + ' às ' + item.horario + ' ao Google Agenda'">
-                    <i class="ph ph-calendar-plus" aria-hidden="true"></i> Adicionar ao Google Agenda
+                @if (item.googleAgendaUrl; as link) {
+                  <a class="compromisso__google" [href]="link" target="_blank" rel="noopener noreferrer"
+                    [attr.aria-label]="'Criar evento no Google Agenda para a consulta de ' + item.paciente + ' às ' + item.horario">
+                    <img src="icons/google-agenda.svg" alt="" width="18" height="18" />
+                    <span>Criar evento no Google Agenda</span>
                   </a>
                 }
               </li>
@@ -67,3 +84,13 @@
     </div>
   }
 </section>
+
+@if (decisao(); as pedido) {
+  <app-dialogo-decisao-consulta
+    [pedido]="pedido.solicitacao"
+    [aceitar]="pedido.aceitar"
+    [ocupado]="decidindo()"
+    [erro]="erroDecisao()"
+    (fechar)="decisao.set(null)"
+    (confirmado)="decidirConsulta()" />
+}

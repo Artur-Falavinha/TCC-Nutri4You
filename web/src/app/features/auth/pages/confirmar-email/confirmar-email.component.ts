@@ -40,6 +40,7 @@ export class ConfirmarEmailComponent {
   private readonly mensagemIndisponivel = this.ehCadastro ? MENSAGEM_CADASTRO_INDISPONIVEL : MENSAGEM_LINK_INDISPONIVEL;
 
   protected readonly perfil = signal<UserProfile | null>(null);
+  protected readonly continuarNoApp = signal(false);
   protected readonly podeConfirmar = signal(isUuid(this.token));
   protected readonly erro = signal(this.podeConfirmar() ? '' : this.mensagemIndisponivel);
   protected readonly emAndamento = signal(false);
@@ -68,6 +69,7 @@ export class ConfirmarEmailComponent {
             void this.router.navigate(['/cadastro/dados'], { replaceUrl: true });
             return;
           }
+          this.continuarNoApp.set('email' in resultado && resultado.continuarNoApp === true);
           this.perfil.set(resultado.tipoUsuario);
           this.localizacao.replaceState('/confirmar-email');
         },

@@ -8,10 +8,11 @@ import { addWater, getActiveMealPlan, getHydrationProgress } from '../../../feat
 import { Food, MealPlan, MealPlanItem, Nutrients } from '../../../features/dieta/dieta.models';
 import { MealPlanScreen } from '../MealPlanScreen';
 import { buildGoalRows } from '../components/NutrientSummaryCard';
+import { ExpandableDetails } from '../components/ExpandableDetails';
 
 jest.mock('../../../features/dieta/dieta.service', () => ({
   getActiveMealPlan: jest.fn(),
-  addWater: jest.fn().mockImplementation(async () => ({ data: jest.requireActual('../../../core/utils/date-mask.util').dataIsoDaClinica(), consumidoMl: 250, metaMl: 2500 })),
+  addWater: jest.fn().mockImplementation(async (ml: number) => ({ data: jest.requireActual('../../../core/utils/date-mask.util').dataIsoDaClinica(), consumidoMl: ml, metaMl: 2500 })),
   getHydrationProgress: jest.fn().mockResolvedValue({ data: '2026-11-05', consumidoMl: 0, metaMl: 2500 })
 }));
 
@@ -97,7 +98,7 @@ function mealPlan(): MealPlan {
 
 const mountedTrees: renderer.ReactTestRenderer[] = [];
 
-async function renderPlan(plan: MealPlan): Promise<renderer.ReactTestRenderer> {
+async function renderPlan(plan: MealPlan | null): Promise<renderer.ReactTestRenderer> {
   (getActiveMealPlan as jest.Mock).mockResolvedValueOnce(plan);
   const navigation = { navigate: jest.fn(), dispatch: jest.fn() };
   let tree!: renderer.ReactTestRenderer;
@@ -126,9 +127,44 @@ function renderedText(tree: renderer.ReactTestRenderer): string {
     .join('\n');
 }
 
+function abrirRegistroAgua(tree: renderer.ReactTestRenderer) {
+  act(() => tree.root.findByProps({ testID: 'hydration-open-button' }).props.onPress());
+}
+
 describe('MealPlanScreen', () => {
+  it.each(['android', 'ios', 'web'] as const)('abre a entrada de água separada da dieta em %s e permite cancelar sem registrar', async plataforma => {
+    jest.replaceProperty(RN.Platform, 'OS', plataforma);
+    const tree = await renderPlan(null);
+    expect(tree.root.findAllByProps({ testID: 'hydration-amount-input' })).toHaveLength(0);
+    abrirRegistroAgua(tree);
+    const modal = tree.root.findByType(Modal);
+    expect(modal.props.presentationStyle).toBe('overFullScreen');
+    expect(modal.props.transparent).toBe(true);
+    const ajuste = tree.root.findByType(RN.KeyboardAvoidingView);
+    expect(ajuste.props.enabled).toBe(plataforma === 'ios');
+    const campo = tree.root.findByProps({ testID: 'hydration-amount-input' });
+    expect(campo.props.keyboardType).toBe('number-pad');
+    expect(campo.props.inputMode).toBe('numeric');
+    act(() => campo.props.onChangeText('350'));
+    act(() => modal.props.onRequestClose());
+    expect(tree.root.findAllByType(Modal)).toHaveLength(0);
+    expect(addWater).not.toHaveBeenCalled();
+    abrirRegistroAgua(tree);
+    expect(tree.root.findByProps({ testID: 'hydration-amount-input' }).props.value).toBe('350');
+    act(() => tree.root.findByProps({ testID: 'hydration-close-button' }).props.onPress());
+    expect(tree.root.findAllByType(Modal)).toHaveLength(0);
+  });
+
+  it('informa que o paciente aguarda nova prescrição quando não há dieta vigente', async () => {
+    const tree = await renderPlan(null);
+    expect(renderedText(tree)).toContain('Aguardando nova prescrição');
+    expect(renderedText(tree)).toContain('Você está sem dieta ativa.');
+    expect(tree.root.findAllByProps({ testID: 'meal-plan-empty' }).length).toBeGreaterThan(0);
+  });
+
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.spyOn(RN.AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
   });
 
   afterEach(() => {
@@ -152,19 +188,43 @@ describe('MealPlanScreen', () => {
     expect(renderedText(tree)).toContain('60,5 g');
     expect(renderedText(tree)).not.toMatch(/TACO|4ª edição|Observação do catálogo|Granola|4,20 g/);
     expect(button(first).props.accessibilityState.expanded).toBe(false);
-    act(() => button(first).props.onPress());
+    await act(async () => button(first).props.onPress());
     expect(button(first).props.accessibilityState.expanded).toBe(true);
     expect(button(second).props.accessibilityState.expanded).toBe(false);
     expect(renderedText(tree)).toContain('Energia: 150,00 kcal · Proteínas: 5,00 g · Carboidratos: 24,00 g · Gorduras: 3,00 g · Fibras: 4,20 g');
-    act(() => button(second).props.onPress());
+    await act(async () => button(second).props.onPress());
     expect(renderedText(tree)).toContain('Energia: 59,00 kcal · Proteínas: 0,80 g · Carboidratos: 15,70 g · Gorduras: 0,10 g · Fibras: —');
-    act(() => button(first).props.onPress());
+    await act(async () => button(first).props.onPress());
     expect(renderedText(tree)).not.toContain('4,20 g');
     expect(button(second).props.accessibilityState.expanded).toBe(true);
+    expect(button('Detalhes nutricionais de Café da manhã').props.accessibilityState.expanded).toBe(false);
+    await act(async () => button('Detalhes nutricionais de Café da manhã').props.onPress());
     expect(renderedText(tree)).toContain('7,50 g');
     expect(renderedText(tree)).toContain('30,00 g');
     expect(tree.root.findAllByProps({ testID: 'meal-swap-button-6-5' })).toHaveLength(0);
     expect(JSON.stringify(plan)).toBe(originalPlan);
+  });
+
+  it('anima abertura e fechamento, mantendo o conteúdo até terminar de recolher', async () => {
+    jest.useFakeTimers();
+    jest.mocked(RN.AccessibilityInfo.isReduceMotionEnabled).mockResolvedValue(false);
+    const animate = jest.spyOn(RN.Animated, 'timing');
+    let tree!: renderer.ReactTestRenderer;
+    const content = (expanded: boolean) => (
+      <ExpandableDetails expanded={expanded} nativeID="animated-details">
+        <Text>Nutrientes da porção</Text>
+      </ExpandableDetails>
+    );
+    await act(async () => { tree = renderer.create(content(true)); mountedTrees.push(tree); });
+    const measured = tree.root.findAll(node => node.type === RN.View && typeof node.props.onLayout === 'function')[0];
+    await act(async () => { measured.props.onLayout({ nativeEvent: { layout: { height: 60 } } }); });
+    expect(animate).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ toValue: 1, duration: 220 }));
+    await act(async () => { jest.advanceTimersByTime(300); });
+    await act(async () => { tree.update(content(false)); });
+    expect(animate).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ toValue: 0, duration: 220 }));
+    expect(renderedText(tree)).toContain('Nutrientes da porção');
+    await act(async () => { jest.advanceTimersByTime(300); });
+    expect(renderedText(tree)).not.toContain('Nutrientes da porção');
   });
 
   it('mostra somente os substitutos do alimento escolhido e fecha pelo botão ou por Voltar', async () => {
@@ -242,18 +302,26 @@ describe('MealPlanScreen', () => {
     expect(rows.find((row) => row.key === 'gorduras')?.primary).toBe('30%');
   });
 
-  it('renderiza cards individuais por refeição, seletor de dias e barras de progresso das metas diárias', async () => {
+  it('renderiza refeições, seletor de dias e resumo dos nutrientes prescritos sem progresso de consumo', async () => {
     const plan = mealPlan();
     const tree = await renderPlan(plan);
     const output = renderedText(tree);
 
     expect(tree.root.findByProps({ testID: 'meal-plan-day-selector' })).toBeTruthy();
     expect(tree.root.findByProps({ testID: 'meal-card-6' })).toBeTruthy();
-    expect(tree.root.findByProps({ testID: 'nutrient-progress-bar-kcal' })).toBeTruthy();
-    expect(tree.root.findByProps({ testID: 'nutrient-progress-exceeded-kcal' })).toBeTruthy();
-    expect(output).toContain('Acima da meta diária (referência)');
-    expect(output).toContain('300 KCAL');
-    expect(output).toContain('10G PROTEÍNA');
+    const resumo = tree.root.findByProps({ testID: 'nutrient-summary-card' });
+    expect(output).toContain('Resumo nutricional do dia');
+    expect(output).toContain('Totais dos alimentos prescritos para este dia.');
+    expect(resumo.findAllByProps({ accessibilityRole: 'progressbar' })).toHaveLength(0);
+    const textoResumo = resumo.findAllByType(Text).map(node => node.props.children).join(' ');
+    expect(textoResumo).toContain('300,00 kcal');
+    expect(textoResumo).toContain('7,50 g');
+    expect(textoResumo).not.toMatch(/%|Acima da meta|Progresso/);
+    expect(output).toContain('300 kcal · 10 g proteínas · 40 g carboidratos · 5 g gorduras');
+    expect(output).not.toContain('Total da refeição');
+    const card = tree.root.findByProps({ testID: 'meal-card-6' });
+    const nomes = card.findAllByType(Text).filter(node => node.props.children === 'Aveia, em flocos, crua');
+    expect(nomes).toHaveLength(1);
 
     act(() => tree.unmount());
   });
@@ -266,12 +334,12 @@ describe('MealPlanScreen', () => {
     const tree = await renderPlan({ ...mealPlan(), vigenciaInicio: data, vigenciaFim: data });
     const diaSemana = new Date(data + 'T12:00:00Z').getUTCDay();
     const outroDia = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SAB'][(diaSemana + 1) % 7];
-    expect(renderedText(tree)).toContain('300 KCAL');
+    expect(renderedText(tree)).toContain('300 kcal · 10 g proteínas');
 
     act(() => tree.root.findByProps({ testID: 'day-selector-pill-' + outroDia }).props.onPress());
 
     expect(renderedText(tree)).toContain('Data fora da vigência do plano.');
-    expect(renderedText(tree)).not.toContain('Totais diários');
+    expect(renderedText(tree)).not.toContain('Resumo nutricional do dia');
     expect(tree.root.findAllByProps({ testID: 'meal-card-6' })).toHaveLength(0);
     act(() => tree.unmount());
   });
@@ -298,12 +366,57 @@ describe('MealPlanScreen', () => {
     expect(tree.root.findAllByProps({ testID: 'meal-card-6' })).toHaveLength(0);
     expect(tree.root.findByProps({ testID: 'meal-card-7' })).toBeTruthy();
 
+    abrirRegistroAgua(tree);
+    act(() => tree.root.findByProps({ testID: 'hydration-amount-input' }).props.onChangeText('375'));
     await act(async () => {
+      tree.root.findByProps({ testID: 'hydration-add-button' }).props.onPress();
       tree.root.findByProps({ testID: 'hydration-add-button' }).props.onPress();
     });
     expect(addWater).toHaveBeenCalledTimes(1);
-    expect(renderedText(tree)).toContain('0.3L de 2.5L atingidos');
+    expect(addWater).toHaveBeenCalledWith(375);
+    expect(renderedText(tree)).toContain('0,375 L registrados de 2,5 L estimados');
+    expect(tree.root.findAllByType(Modal)).toHaveLength(0);
+    abrirRegistroAgua(tree);
+    expect(tree.root.findByProps({ testID: 'hydration-amount-input' }).props.value).toBe('');
+    expect(tree.root.findByProps({ testID: 'hydration-amount-input' }).props.keyboardType).toBe('number-pad');
+    expect(tree.root.findByProps({ testID: 'hydration-amount-input' }).props.inputMode).toBe('numeric');
     act(() => tree.unmount());
+  });
+
+  it.each(['', '0', '-50', '1.5', '1001', 'abc'])('não envia quantidade inválida: %s', async valor => {
+    const tree = await renderPlan(mealPlan());
+    abrirRegistroAgua(tree);
+    act(() => tree.root.findByProps({ testID: 'hydration-amount-input' }).props.onChangeText(valor));
+    await act(async () => tree.root.findByProps({ testID: 'hydration-add-button' }).props.onPress());
+    expect(addWater).not.toHaveBeenCalled();
+    expect(renderedText(tree)).toContain('Informe uma quantidade inteira entre 1 e 1000 ml.');
+  });
+
+  it('mantém a quantidade digitada se o registro falhar', async () => {
+    const tree = await renderPlan(mealPlan());
+    abrirRegistroAgua(tree);
+    (addWater as jest.Mock).mockRejectedValueOnce(new Error('Sem conexão'));
+    act(() => tree.root.findByProps({ testID: 'hydration-amount-input' }).props.onChangeText('400'));
+    await act(async () => tree.root.findByProps({ testID: 'hydration-add-button' }).props.onPress());
+    expect(tree.root.findByProps({ testID: 'hydration-amount-input' }).props.value).toBe('400');
+    expect(renderedText(tree)).toContain('Não foi possível registrar a água.');
+    expect(tree.root.findByType(Modal)).toBeTruthy();
+  });
+
+  it('permite hidratação sem dieta e informa quando falta peso para a meta', async () => {
+    (getHydrationProgress as jest.Mock).mockResolvedValueOnce({ data: dataIsoDaClinica(), consumidoMl: 0, metaMl: 0 });
+    const tree = await renderPlan(null);
+    expect(renderedText(tree)).toContain('Sem peso avaliado para estimar a meta.');
+    abrirRegistroAgua(tree);
+    act(() => tree.root.findByProps({ testID: 'hydration-amount-input' }).props.onChangeText('600'));
+    await act(async () => tree.root.findByProps({ testID: 'hydration-add-button' }).props.onPress());
+    expect(addWater).toHaveBeenCalledWith(600);
+  });
+
+  it('converte o resumo para litros com vírgula decimal', async () => {
+    (getHydrationProgress as jest.Mock).mockResolvedValueOnce({ data: dataIsoDaClinica(), consumidoMl: 1400, metaMl: 2538 });
+    const tree = await renderPlan(null);
+    expect(renderedText(tree)).toContain('1,4 L registrados de 2,538 L estimados');
   });
 
   it('adapta o layout responsivamente entre telas compactas (390px) e largas (768px)', async () => {

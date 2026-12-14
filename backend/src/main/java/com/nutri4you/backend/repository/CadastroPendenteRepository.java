@@ -18,6 +18,9 @@ public interface CadastroPendenteRepository extends JpaRepository<CadastroPenden
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<CadastroPendente> findByTokenHash(String tokenHash);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<CadastroPendente> findByAcompanhamentoHash(String acompanhamentoHash);
+
     @Modifying
     @Query("DELETE FROM CadastroPendente c WHERE c.expiraEm <= :agora")
     int removerExpirados(Instant agora);

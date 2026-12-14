@@ -1,4 +1,3 @@
-<header class="page-header"><app-titulo-paciente [nome]="nomePaciente || 'Paciente'" [pacienteId]="nomePaciente ? patientId : null" /><app-patient-tabs [patientId]="patientId" (reabrir)="voltarParaLista()" /></header>
 @let semExames = dados?.total === 0;
 @let exibirEstadoVazio = semExames && !carregando && !erro && !formularioAberto;
 <main class="canvas" [class.canvas--vazio]="exibirEstadoVazio" [attr.aria-busy]="carregando || salvando">

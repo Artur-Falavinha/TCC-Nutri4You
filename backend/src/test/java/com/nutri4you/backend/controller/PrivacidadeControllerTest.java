@@ -34,6 +34,10 @@ class PrivacidadeControllerTest {
         mvc.perform(get("/api/v1/privacidade/termos/{versao}", PrivacidadeService.VERSAO))
                 .andExpect(status().isOk())
                 .andExpect(content().bytes(versaoAtual));
+        var versaoAnterior = mvc.perform(get("/api/v1/privacidade/termos/{versao}", "2026-11-22"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+        assertThat(versaoAnterior).isNotEqualTo(versaoAtual);
         mvc.perform(get("/api/v1/privacidade/termos/{versao}", "2026-11-19"))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.APPLICATION_PDF));

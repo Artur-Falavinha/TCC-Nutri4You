@@ -39,12 +39,6 @@ export const routes: Routes = [
         canDeactivate: [anamneseGuard]
       },
       {
-        path: 'pacientes/:id/anamnese',
-        component: AnamneseComponent,
-        title: 'Anamnese | Nutri4You',
-        canDeactivate: [anamneseGuard]
-      },
-      {
         path: 'pacientes',
         loadChildren: () =>
           import('./features/pacientes/pacientes.routes').then(

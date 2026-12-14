@@ -10,5 +10,5 @@ public record SemanaAgendaDTO(LocalDate inicio, LocalDate hoje, int duracaoMinut
                       List<Compromisso> consultas) {}
 
     public record Compromisso(Integer id, LocalDateTime dataHora, String status, String pacienteNome,
-                              boolean emAtendimento) {}
+                              boolean emAtendimento, Long versao, Boolean avulsa) {}
 }

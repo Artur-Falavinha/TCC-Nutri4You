@@ -3,11 +3,14 @@ package com.nutri4you.backend.controller;
 import com.nutri4you.backend.service.PrivacidadeService;
 import com.nutri4you.backend.model.ConsumoDiario;
 import com.nutri4you.backend.model.Paciente;
+import com.nutri4you.backend.model.AvaliacaoAntropometrica;
+import com.nutri4you.backend.repository.AvaliacaoAntropometricaRepository;
 import com.nutri4you.backend.repository.ConsumoDiarioRepository;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import com.nutri4you.backend.repository.PacienteRepository;
 import com.nutri4you.backend.security.TokenService;
 import com.nutri4you.backend.support.TestDataFactory;
@@ -38,6 +41,7 @@ class HidratacaoControllerTest {
     @Autowired ConsumoDiarioRepository consumos;
     @Autowired EntityManager entityManager;
     @Autowired Clock clock;
+    @Autowired AvaliacaoAntropometricaRepository avaliacoes;
     private Paciente paciente;
 
     private String token;
@@ -54,7 +58,7 @@ class HidratacaoControllerTest {
         mvc.perform(get("/api/v1/usuarios/me/hidratacao").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.consumidoMl").value(0))
-                .andExpect(jsonPath("$.data.metaMl").value(2500));
+                .andExpect(jsonPath("$.data.metaMl").value(0));
         mvc.perform(post("/api/v1/usuarios/me/hidratacao")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -87,6 +91,44 @@ class HidratacaoControllerTest {
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"quantidadeMl\":0}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    private void peso(Paciente titular, String peso, LocalDateTime data) {
+        var avaliacao = new AvaliacaoAntropometrica(titular, data);
+        avaliacao.setPeso(peso == null ? null : new BigDecimal(peso));
+        avaliacoes.saveAndFlush(avaliacao);
+    }
+
+    @Test
+    void metaUsaUltimoPesoValidoDoTitularEPostAceitaQuantidadeLivre() throws Exception {
+        var agora = LocalDateTime.now(clock);
+        peso(paciente, "70", agora.minusDays(3));
+        peso(paciente, "80.50", agora.minusDays(2));
+        peso(paciente, null, agora.minusDays(1));
+        peso(paciente, "100", agora.plusDays(1));
+        peso(pacientes.save(TestDataFactory.outroPaciente(encoder)), "120", agora);
+        mvc.perform(get("/api/v1/usuarios/me/hidratacao").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.metaMl").value(2818));
+        mvc.perform(post("/api/v1/usuarios/me/hidratacao").header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"quantidadeMl\":375}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.consumidoMl").value(375))
+                .andExpect(jsonPath("$.data.metaMl").value(2818));
+    }
+
+    @Test
+    void permiteConsumoSemPesoMasNaoInventaMeta() throws Exception {
+        peso(paciente, "0", LocalDateTime.now(clock).minusDays(1));
+        mvc.perform(post("/api/v1/usuarios/me/hidratacao").header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"quantidadeMl\":600}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.consumidoMl").value(600))
+                .andExpect(jsonPath("$.data.metaMl").value(0));
+    }
+
+    @Test
+    void mantemLimitePorLancamento() throws Exception {
+        mvc.perform(post("/api/v1/usuarios/me/hidratacao").header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"quantidadeMl\":1001}"))
                 .andExpect(status().isBadRequest());
     }
 }

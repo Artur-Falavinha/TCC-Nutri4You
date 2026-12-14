@@ -98,6 +98,34 @@ class CadastroEmailControllerTest {
     }
 
     @Test
+    void pacienteConfirmaNoComputadorEConcluiNoAppSemDigitarCodigo() throws Exception {
+        String email = "cadastro-do-app@example.test";
+        var inicio = enviar("/api/v1/cadastros/iniciar", """
+                {"email":"%s","tipoUsuario":"PACIENTE","acompanharNoApp":true}
+                """.formatted(email))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.data.token").doesNotExist())
+                .andReturn();
+        var objeto = new tools.jackson.databind.ObjectMapper().readTree(inicio.getResponse().getContentAsByteArray());
+        UUID acompanhamento = UUID.fromString(objeto.path("data").path("acompanhamento").asText());
+        var captura = ArgumentCaptor.forClass(UUID.class);
+        verify(notificacoes).agendarInicioCadastro(eq(email), eq(TipoCadastro.PACIENTE), captura.capture());
+        UUID codigoDoEmail = captura.getValue();
+        assertThat(acompanhamento).isNotEqualTo(codigoDoEmail);
+
+        acompanhar(acompanhamento).andExpect(status().isNoContent());
+        confirmar(acompanhamento, TipoCadastro.PACIENTE).andExpect(status().isBadRequest());
+        concluir(TipoCadastro.PACIENTE, email, acompanhamento, true).andExpect(status().isBadRequest());
+        confirmar(codigoDoEmail, TipoCadastro.PACIENTE)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.continuarNoApp").value(true));
+        acompanhar(codigoDoEmail).andExpect(status().isBadRequest());
+        acompanhar(acompanhamento).andExpect(status().isOk()).andExpect(jsonPath("$.data.email").value(email));
+        concluir(TipoCadastro.PACIENTE, email, acompanhamento, true).andExpect(status().isCreated());
+        acompanhar(acompanhamento).andExpect(status().isBadRequest());
+    }
+
+    @Test
     void comprovanteNaoAutorizaOutroPerfilOuEmail() throws Exception {
         String email = "vinculo-comprovante@example.test";
         UUID token = iniciar(email, TipoCadastro.PACIENTE);
@@ -157,6 +185,12 @@ class CadastroEmailControllerTest {
         return enviar("/api/v1/cadastros/confirmar", """
                 {"token":"%s","tipoUsuario":"%s"}
                 """.formatted(token, perfil));
+    }
+
+    private ResultActions acompanhar(UUID acompanhamento) throws Exception {
+        return enviar("/api/v1/cadastros/acompanhar", """
+                {"acompanhamento":"%s"}
+                """.formatted(acompanhamento));
     }
 
     private ResultActions concluir(TipoCadastro perfil, String email, UUID token, boolean declarouCrn) throws Exception {

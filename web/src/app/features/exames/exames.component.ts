@@ -3,34 +3,32 @@ import { Component, DestroyRef, ElementRef, Injector, OnInit, afterNextRender, i
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { finalize, forkJoin } from 'rxjs';
+import { finalize } from 'rxjs';
 import { ToastService } from '../../core/services/toast.service';
-import { PacientesService } from '../../core/services/pacientes.service';
 import { EstadoVazioComponent } from '../../shared/components/estado-vazio/estado-vazio.component';
-import { PatientTabsComponent } from '../../shared/components/patient-tabs/patient-tabs.component';
-import { TituloPacienteComponent } from '../../shared/components/avatar-paciente/titulo-paciente.component';
 import { UiButtonComponent } from '../../shared/components/ui-button/ui-button.component';
 import { Exame, ExamesService, PaginaExames } from './exames.service';
+import { rotaDaFicha } from '../pacientes/ficha-paciente.routes';
 
 @Component({
-  selector: 'app-exames', imports: [FormsModule, DatePipe, EstadoVazioComponent, PatientTabsComponent, TituloPacienteComponent, UiButtonComponent],
+  selector: 'app-exames', imports: [FormsModule, DatePipe, EstadoVazioComponent, UiButtonComponent],
   templateUrl: './exames.component.html', styleUrl: './exames.component.css'
 })
 export class ExamesComponent implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly route = inject(ActivatedRoute);
   private readonly service = inject(ExamesService);
-  private readonly pacientes = inject(PacientesService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
   private readonly campoNome = viewChild<ElementRef<HTMLInputElement>>('campoNome');
   private readonly estadoVazio = viewChild('estadoVazio', { read: ElementRef<HTMLElement> });
-  readonly patientId = Number(this.route.snapshot.paramMap.get('id'));
+  readonly patientId = Number(rotaDaFicha(this.route).snapshot.paramMap.get('id'));
   formularioAberto = false;
-  nomePaciente = ''; nome = ''; descricao = ''; parecer = ''; erro = '';
+  nome = ''; descricao = ''; parecer = ''; erro = '';
   pagina = 0; dados: PaginaExames | null = null; selecionado: Exame | null = null;
   carregando = false; salvando = false;
   ngOnInit(): void { this.carregar(); }
+  reabrirSecao(): void { this.voltarParaLista(); }
   voltarParaLista(): void {
     if (this.salvando) return;
     this.formularioAberto = false;
@@ -40,9 +38,9 @@ export class ExamesComponent implements OnInit {
   }
   carregar(pagina = this.pagina): void {
     this.carregando = true; this.erro = '';
-    forkJoin({ paciente: this.pacientes.buscarPorId(this.patientId), exames: this.service.listar(this.patientId, pagina) })
+    this.service.listar(this.patientId, pagina)
       .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.carregando = false)).subscribe({
-        next: r => { this.nomePaciente = r.paciente.nome; this.dados = r.exames; this.pagina = pagina; this.selecionado = null; },
+        next: exames => { this.dados = exames; this.pagina = pagina; this.selecionado = null; },
         error: e => this.erro = e.message || 'Não foi possível carregar os exames.'
       });
   }

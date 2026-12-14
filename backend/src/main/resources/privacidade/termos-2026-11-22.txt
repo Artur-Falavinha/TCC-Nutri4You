@@ -4,7 +4,7 @@ Versão 2026-11-22
 
 O Nutri4You organiza o acompanhamento nutricional entre pacientes e nutricionistas. A primeira parte explica as regras de uso. As demais descrevem o tratamento de dados e como exercer seus direitos.
 
-! Versão para revisão local. Antes do uso com dados reais, a operação precisa identificar o controlador e divulgar o contato do encarregado quando aplicável. Use dados fictícios nos testes.
+Demonstração acadêmica do TCC Nutri4You. Os perfis e registros clínicos exibidos na defesa são fictícios. A seção 11 trata das responsabilidades para uso com dados reais.
 
 ## 1. O que a plataforma oferece
 
@@ -80,9 +80,7 @@ O exercício dos direitos é gratuito e pode ser feito por você ou por represen
 
 ## 11. Contato e exercício de direitos
 
-Para solicitações sobre seus dados pessoais, entre em contato com a informática da UFPR pelo e-mail [suporte@ufpr.br](mailto:suporte@ufpr.br).
-
-Para protocolar um pedido, siga as orientações em [Como exercer seus direitos na UFPR](https://ufpr.br/lgpd/direitos-do-titular/).
+O controlador é quem decide como e para que os dados pessoais são tratados. Antes de usar dados reais, a implantação deve identificar seu controlador e divulgar um canal de contato para o exercício dos direitos. Quando aplicável, deve também divulgar a identidade e o contato do encarregado, que atua como canal de comunicação com os titulares e a ANPD.
 
 A área Privacidade permite consultar o documento e o registro do aceite. Evite enviar senhas, códigos de recuperação ou exames por e-mail comum.
 

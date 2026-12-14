@@ -71,23 +71,26 @@ class FluxosClinicosControllerTest {
                 .contentType(MediaType.APPLICATION_JSON).content("{\"nutricionistaId\":" + n.getId() + ",\"dataHora\":\"2030-01-07T09:00\"}"))
                 .andExpect(status().isBadRequest());
     }
-    @Test void consultaExigeConfirmacaoEVersaoEImpedeReinicio() throws Exception {
+    @Test void consultaExigeConfirmacaoVersaoAtualEHorarioAgendadoParaIniciar() throws Exception {
         Consulta c = consultas.saveAndFlush(new Consulta(p, n, agora().plusMinutes(5)));
         acao(c, "inicio", 0).andExpect(status().isBadRequest());
         acao(c, "confirmacao", 0).andExpect(status().isOk());
         acao(c, "inicio", 0).andExpect(status().isConflict());
-        long versao = c.getVersao();
-        acao(c, "inicio", versao).andExpect(status().isOk()).andExpect(jsonPath("$.data.iniciadaEm").isNotEmpty())
-                .andExpect(jsonPath("$.data.podeIniciar").value(false));
-        acao(c, "inicio", c.getVersao()).andExpect(status().isBadRequest());
-        acao(c, "cancelamento", c.getVersao()).andExpect(status().isBadRequest());
+        acao(c, "inicio", c.getVersao()).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("O atendimento só pode ser iniciado a partir do horário agendado."));
+        assertThat(c.getIniciadaEm()).isNull();
     }
-    @Test void consultaPodeComecarMaisDeUmaHoraAntesMasExigeInicioParaRegistrarAtendimento() throws Exception {
-        Consulta c = new Consulta(p, n, agora().plusHours(1)); c.atualizar(c.getDataHora(), "CONFIRMADA", null); consultas.saveAndFlush(c);
+    @Test void consultaNoHorarioOuDepoisExigeInicioParaRegistrarEImpedeReinicio() throws Exception {
+        Consulta c = new Consulta(p, n, agora().minusMinutes(5));
+        c.atualizar(c.getDataHora(), "CONFIRMADA", null);
+        consultas.saveAndFlush(c);
         mvc.perform(put(base + "/consultas/" + c.getId()).header("Authorization", nutriToken)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"dataHora\":\"" + c.getDataHora() + "\",\"status\":\"CONFIRMADA\",\"versao\":0,\"observacao\":\"não iniciado\"}"))
                 .andExpect(status().isBadRequest());
-        acao(c, "inicio", c.getVersao()).andExpect(status().isOk());
+        acao(c, "inicio", c.getVersao()).andExpect(status().isOk()).andExpect(jsonPath("$.data.iniciadaEm").isNotEmpty())
+                .andExpect(jsonPath("$.data.podeIniciar").value(false));
+        acao(c, "inicio", c.getVersao()).andExpect(status().isBadRequest());
+        acao(c, "cancelamento", c.getVersao()).andExpect(status().isBadRequest());
     }
     @Test void consultaPassadaNaoPodeSerReagendadaPeloPaciente() throws Exception {
         Consulta c = new Consulta(p, n, agora().minusDays(1)); c.atualizar(c.getDataHora(), "CONFIRMADA", null); consultas.saveAndFlush(c);

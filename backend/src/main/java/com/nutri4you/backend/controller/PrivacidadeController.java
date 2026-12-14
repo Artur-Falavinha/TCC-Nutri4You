@@ -19,7 +19,8 @@ import java.util.Set;
 @RestController
 @RequestMapping("/api/v1/privacidade")
 public class PrivacidadeController {
-    private static final Set<String> VERSOES_PUBLICADAS = Set.of(PrivacidadeService.VERSAO, "2026-11-19", "2026-11-16.2");
+    private static final Set<String> VERSOES_PUBLICADAS = Set.of(
+            PrivacidadeService.VERSAO, "2026-11-22", "2026-11-19", "2026-11-16.2");
     private final PrivacidadeService privacidade;
 
     public PrivacidadeController(PrivacidadeService privacidade) {

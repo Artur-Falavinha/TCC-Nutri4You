@@ -75,6 +75,38 @@ describe('ConfirmarEmailComponent', () => {
     expect(pagina.querySelector('a[href="/login"]')).toBeNull();
   });
 
+  it('mostra como retomar no aplicativo após confirmar o link no computador', () => {
+    fixture.destroy();
+    rota.snapshot.fragment = 'cadastro=' + token;
+    fixture = TestBed.createComponent(ConfirmarEmailComponent);
+    fixture.detectChanges();
+    pagina = fixture.nativeElement as HTMLElement;
+    pagina.querySelector('button')?.click();
+    http.expectOne(environment.apiBaseUrl + '/cadastros/confirmar').flush({
+      data: { email: 'paciente@example.test', tipoUsuario: 'PACIENTE', continuarNoApp: true }
+    });
+    fixture.detectChanges();
+
+    expect(pagina.querySelector('[role="status"]')?.textContent).toContain('a próxima etapa abre automaticamente');
+  });
+
+  it('orienta o retorno ao aplicativo quando o pedido foi iniciado sem acompanhamento', () => {
+    fixture.destroy();
+    rota.snapshot.fragment = 'cadastro=' + token;
+    fixture = TestBed.createComponent(ConfirmarEmailComponent);
+    fixture.detectChanges();
+    pagina = fixture.nativeElement as HTMLElement;
+    pagina.querySelector('button')?.click();
+    http.expectOne(environment.apiBaseUrl + '/cadastros/confirmar').flush({
+      data: { email: 'paciente@example.test', tipoUsuario: 'PACIENTE', continuarNoApp: false }
+    });
+    fixture.detectChanges();
+
+    const mensagem = pagina.querySelector('[role="status"]')?.textContent;
+    expect(mensagem).toContain('Volte ao aplicativo Nutri4You para continuar o cadastro.');
+    expect(mensagem).not.toContain('cole o código');
+  });
+
   it('mostra uma saída para um link que já foi usado', () => {
     pagina.querySelector('button')?.click();
     http.expectOne(endpoint).flush(

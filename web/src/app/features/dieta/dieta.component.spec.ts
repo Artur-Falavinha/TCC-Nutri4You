@@ -10,7 +10,6 @@ import { ClinicoService } from '../clinico/clinico.service';
 import { AnamneseService } from '../anamnese/anamnese.service';
 import { DietaComponent } from './dieta.component';
 import { DietaService } from './dieta.service';
-import { PatientTabsComponent } from '../../shared/components/patient-tabs/patient-tabs.component';
 import { Alimento, ItemEdicao, Nutrientes, PaginaAlimentos, Plano } from './dieta.models';
 
 describe('DietaComponent', () => {
@@ -134,6 +133,59 @@ describe('DietaComponent', () => {
     fixture = TestBed.createComponent(DietaComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  });
+
+  it('exibe a dieta substituída como vigente até o último dia da prescrição', () => {
+    const relogioDaDieta = component as unknown as { dataAtualNaClinica(): string };
+    const dataClinica = spyOn(relogioDaDieta, 'dataAtualNaClinica').and.returnValue('2026-12-08');
+    const planoAnterior: Plano = {
+      ...planoSalvo,
+      status: 'SUBSTITUIDO',
+      vigenciaInicio: '2026-11-18',
+      vigenciaFim: '2026-12-08',
+      substituidaEm: '2026-12-08',
+      planoSubstitutoId: 77
+    };
+    const planoNovo: Plano = {
+      ...planoSalvo,
+      id: 77,
+      status: 'PUBLICADO',
+      vigenciaInicio: '2026-12-09',
+      vigenciaFim: '2026-12-28',
+      planoAnteriorId: planoAnterior.id
+    };
+    component.planos = [planoAnterior, planoNovo];
+    fixture.detectChanges();
+
+    const statusNaLista = () => fixture.debugElement.queryAll(By.css('.plan-card .status'));
+    const statusAnterior = statusNaLista()[0].nativeElement as HTMLElement;
+    expect(statusAnterior.textContent?.trim()).toBe('Vigente');
+    expect(statusAnterior.classList.contains('status--published')).toBeTrue();
+    expect(statusAnterior.classList.contains('status--replaced')).toBeFalse();
+    expect(statusNaLista()[1].nativeElement.textContent.trim()).toBe('Início futuro');
+
+    dataClinica.and.returnValue('2026-12-09');
+    fixture.detectChanges();
+    expect(statusNaLista()[0].nativeElement.textContent.trim()).toBe('Substituída');
+    expect(statusNaLista()[1].nativeElement.textContent.trim()).toBe('Vigente');
+  });
+
+  it('considera a data de encerramento efetiva no selo do detalhe', () => {
+    const relogioDaDieta = component as unknown as { dataAtualNaClinica(): string };
+    spyOn(relogioDaDieta, 'dataAtualNaClinica').and.returnValue('2026-12-08');
+    component.tela = 'detalhe';
+    component.planoSelecionado = {
+      ...planoSalvo,
+      status: 'SUBSTITUIDO',
+      vigenciaInicio: '2026-11-18',
+      vigenciaFim: '2026-12-28',
+      substituidaEm: '2026-12-07'
+    };
+    fixture.detectChanges();
+
+    const status = fixture.debugElement.query(By.css('.detail-title .status')).nativeElement as HTMLElement;
+    expect(status.textContent?.trim()).toBe('Encerrada');
+    expect(status.classList.contains('status--replaced')).toBeTrue();
   });
 
   it('uses numeric NgModel values for previews, validation, and the saved plan', async () => {
@@ -623,12 +675,11 @@ describe('DietaComponent', () => {
     component.planoSelecionado = planoSalvo;
     component.tela = 'detalhe';
     fixture.detectChanges();
-    const tabs = fixture.debugElement.query(By.directive(PatientTabsComponent)).componentInstance as PatientTabsComponent;
-    tabs.reabrir.emit();
+    component.reabrirSecao();
     expect(component.tela).toBe('lista');
     component.abrirNovoRascunho();
     component.form.titulo = 'Alteração não salva';
-    tabs.reabrir.emit();
+    component.reabrirSecao();
     expect(component.modalDescartarAlteracoes).toBeTrue();
     expect(component.tela).toBe('editor');
     component.confirmarDescarte();

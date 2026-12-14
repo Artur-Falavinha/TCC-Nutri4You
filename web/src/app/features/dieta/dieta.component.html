@@ -1,8 +1,3 @@
-<header class="page-header">
-  <app-titulo-paciente [nome]="paciente?.nome || 'Paciente'" [pacienteId]="paciente ? patientId : null" />
-  <app-patient-tabs [patientId]="patientId" (reabrir)="voltarParaLista()" />
-</header>
-
 <main class="canvas" [attr.aria-busy]="carregando || salvando || publicando || excluindo">
   @if (tela === 'detalhe') {
     <button type="button" class="page-back-action" (click)="voltarParaLista()" [disabled]="excluindo || publicando">
@@ -55,14 +50,15 @@
       </div>
       <section class="plan-list" aria-label="Planos alimentares do paciente">
         @for (plano of planos; track plano.id) {
+          @let rotuloStatus = statusLabel(plano);
           <article class="plan-card">
             <div class="plan-card__main">
               <div class="plan-card__heading">
                 <h3>{{ plano.titulo }}</h3>
                 <span class="status" [class.status--draft]="plano.status === 'RASCUNHO'"
-                  [class.status--published]="statusLabel(plano) === 'Vigente'"
-                  [class.status--scheduled]="statusLabel(plano) === 'Início futuro'"
-                  [class.status--replaced]="plano.status === 'SUBSTITUIDO'">{{ statusLabel(plano) }}</span>
+                  [class.status--published]="rotuloStatus === 'Vigente'"
+                  [class.status--scheduled]="rotuloStatus === 'Início futuro'"
+                  [class.status--replaced]="rotuloStatus === 'Substituída' || rotuloStatus === 'Encerrada'">{{ rotuloStatus }}</span>
               </div>
               <p class="plan-card__meta">{{ plano.refeicoes.length }} refeição(ões)</p>
               @if (plano.vigenciaInicio || plano.vigenciaFim) {
@@ -79,14 +75,15 @@
     }
   } @else if (tela === 'detalhe') {
     @if (planoSelecionado; as plano) {
+    @let rotuloStatus = statusLabel(plano);
     <div class="toolbar detail-toolbar">
       <div>
         <div class="detail-title">
           <h2>{{ plano.titulo }}</h2>
           <span class="status" [class.status--draft]="plano.status === 'RASCUNHO'"
-            [class.status--published]="statusLabel(plano) === 'Vigente'"
-            [class.status--scheduled]="statusLabel(plano) === 'Início futuro'"
-            [class.status--replaced]="plano.status === 'SUBSTITUIDO'">{{ statusLabel(plano) }}</span>
+            [class.status--published]="rotuloStatus === 'Vigente'"
+            [class.status--scheduled]="rotuloStatus === 'Início futuro'"
+            [class.status--replaced]="rotuloStatus === 'Substituída' || rotuloStatus === 'Encerrada'">{{ rotuloStatus }}</span>
         </div>
       </div>
       <div class="actions">
@@ -109,6 +106,10 @@
 
     <section class="summary-card" aria-labelledby="plan-summary-title">
       <h3 id="plan-summary-title">Resumo do plano</h3>
+      @if (plano.substituidaEm) {
+        <p role="status">Último dia de vigência efetiva: {{ plano.substituidaEm | date:'dd/MM/yyyy' }}.
+          As datas abaixo são as originalmente previstas. O histórico de consumo foi preservado.</p>
+      }
       <dl class="summary-grid">
         <div><dt>Vigência</dt><dd>{{ formatarPeriodo(plano) }}</dd></div>
         <div><dt>Nutricionista</dt><dd>{{ plano.nutricionistaNome }}</dd></div>

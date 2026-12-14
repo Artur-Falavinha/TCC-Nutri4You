@@ -29,3 +29,7 @@ export interface PacienteAutocadastroPayload {
 export interface MensagemPayload {
   mensagem?: string;
 }
+
+export interface InicioCadastroPaciente extends MensagemPayload {
+  acompanhamento?: string;
+}

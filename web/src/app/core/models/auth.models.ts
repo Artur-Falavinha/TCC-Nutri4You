@@ -12,6 +12,7 @@ export interface ConfirmacaoEmailResponse {
 export interface CadastroEmailConfirmado extends ConfirmacaoEmailResponse {
   email: string;
   expiraEm: string;
+  continuarNoApp?: boolean;
 }
 
 export interface ComprovanteCadastro extends CadastroEmailConfirmado {

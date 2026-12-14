@@ -123,7 +123,7 @@ class ConsumoRefeicaoServiceTest extends ClinicalServiceTestSupport {
         registro.marcar(true);
         em.persist(registro);
     }
-    @Test void historicoSomenteLeituraEFuturoBloqueado() {
+    @Test void historicoEFuturoSomenteLeitura() {
         int id = publicar(null);
         var plano = planos.sobrepostos(paciente.getId(), hoje(), hoje()).getFirst();
         plano.editar(plano.getTitulo(), null, hoje().minusDays(1), plano.getVigenciaFim(), null);
@@ -132,12 +132,35 @@ class ConsumoRefeicaoServiceTest extends ClinicalServiceTestSupport {
         assertThat(service.consultar(paciente, hoje().minusDays(1)).editavel()).isFalse();
         for (var data : List.of(hoje().minusDays(1), hoje().plusDays(1)))
             assertThatThrownBy(() -> service.marcar(paciente, id, new ConsumoRefeicaoService.Marcacao(data, true))).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> service.consultar(paciente, hoje().plusDays(1))).isInstanceOf(IllegalArgumentException.class);
+        var futuro = service.consultar(paciente, hoje().plusDays(1));
+        assertThat(futuro.data()).isEqualTo(hoje().plusDays(1));
+        assertThat(futuro.editavel()).isFalse();
+        assertThat(futuro.refeicoes()).hasSize(1);
+        assertThat(futuro.refeicoes().getFirst().consumida()).isFalse();
+        assertThat(service.consultar(paciente, hoje().plusDays(11)).refeicoes()).isEmpty();
     }
     @Test void naoPermiteRefeicaoDeOutroDiaOuOutroPaciente() {
         int id = publicar(hoje().plusDays(1).getDayOfWeek().getValue());
         assertThatThrownBy(() -> service.marcar(paciente, id, new ConsumoRefeicaoService.Marcacao(hoje(), true))).isInstanceOf(PlanoNaoEncontradoException.class);
         var outro = pacientes.save(com.nutri4you.backend.support.TestDataFactory.outroPaciente(encoder));
         assertThatThrownBy(() -> service.marcar(outro, id, new ConsumoRefeicaoService.Marcacao(hoje(), true))).isInstanceOf(PlanoNaoEncontradoException.class);
+    }
+
+    @Test void consultaUsaConsumoEMetasDoDiaSelecionado() {
+        int id = publicar(null);
+        service.marcar(paciente, id, new ConsumoRefeicaoService.Marcacao(hoje(), true));
+        assertThat(service.consultar(paciente, hoje()).totais().kcal()).isEqualByComparingTo("250");
+        var amanha = service.consultar(paciente, hoje().plusDays(1));
+        assertThat(amanha.totais().kcal()).isZero();
+        assertThat(amanha.metas().kcal()).isEqualByComparingTo("2000");
+
+        var inicioFuturo = hoje().plusDays(11);
+        var futuro = rascunho(inicioFuturo, inicioFuturo.plusDays(1));
+        futuro.editar("Próximo plano", null, inicioFuturo, inicioFuturo.plusDays(1),
+                new Nutrientes(BigDecimal.valueOf(1800), BigDecimal.valueOf(90), BigDecimal.valueOf(180), BigDecimal.valueOf(60)));
+        futuro.publicar();
+        planos.saveAndFlush(futuro);
+        assertThat(service.consultar(paciente, inicioFuturo).metas().kcal()).isEqualByComparingTo("1800");
+        assertThat(service.consultar(paciente, inicioFuturo.plusDays(2)).metas()).isNull();
     }
 }

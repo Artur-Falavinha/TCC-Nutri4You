@@ -105,7 +105,7 @@ export function SolicitacoesVinculo({ onAceito, pedidos, onDecidido }: Props) {
         <DialogoConfirmacao
           titulo={decisao.aceitar ? 'Aceitar vínculo?' : 'Recusar solicitação?'}
           descricao={decisao.aceitar
-            ? `${decisao.solicitacao.nutricionistaNome} poderá acessar sua ficha clínica enquanto o vínculo estiver ativo.`
+            ? `${decisao.solicitacao.nutricionistaNome} poderá acessar sua ficha clínica enquanto o vínculo estiver ativo. Dietas vigentes e futuras de outros profissionais serão encerradas. Você ficará sem dieta ativa até uma nova prescrição ser publicada. O histórico e os consumos registrados serão preservados.`
             : `O vínculo com ${decisao.solicitacao.nutricionistaNome} não será ativado.`}
           icone={decisao.aceitar ? 'user-check' : 'user-x'}
           fechar={() => setDecisao(null)}

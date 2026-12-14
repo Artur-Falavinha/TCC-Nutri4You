@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
@@ -69,8 +70,8 @@ public interface ConsultaRepository extends JpaRepository<Consulta, Integer> {
     Optional<Consulta> findByIdAndPaciente_IdAndNutricionista_IdAndAvulsaFalse(
             Integer id, Integer pacienteId, Integer nutricionistaId);
 
-    Page<Consulta> findByPaciente_IdAndNutricionista_IdAndAvulsaFalse(
-            Integer pacienteId, Integer nutricionistaId, Pageable pageable);
+    Page<Consulta> findByPaciente_IdAndNutricionista_IdAndAvulsaFalseAndStatusIn(
+            Integer pacienteId, Integer nutricionistaId, Collection<String> status, Pageable pageable);
 
     @Query("""
             select new com.nutri4you.backend.dto.NotificacaoConsultaDTO(

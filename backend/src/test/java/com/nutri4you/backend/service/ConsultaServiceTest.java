@@ -21,6 +21,30 @@ class ConsultaServiceTest extends ClinicalServiceTestSupport {
     @Autowired AnamneseRepository anamneses;
     @Autowired PerguntaAnamneseRepository perguntas;
     @Autowired RespostaAnamneseRepository respostas;
+
+    @Test void listagemPaginaApenasSolicitacoesPendentesConsultasConfirmadasERealizadas() {
+        var horario = agora();
+        var emAtendimento = consulta(horario.minusDays(1), "CONFIRMADA");
+        service.iniciar(nutri, paciente.getId(), emAtendimento.getId(), emAtendimento.getVersao());
+        consulta(horario.plusHours(1), "CONFIRMADA");
+        consulta(horario.plusHours(2), "AGUARDANDO_CONFIRMACAO");
+        for (int dias = 2; dias <= 9; dias++) {
+            consulta(horario.minusDays(dias), "REALIZADA");
+            consulta(horario.plusDays(dias), "RECUSADA");
+            consulta(horario.plusDays(dias).plusHours(1), "CANCELADA");
+        }
+
+        var primeiraPagina = service.listar(nutri, paciente.getId(), 0);
+        var segundaPagina = service.listar(nutri, paciente.getId(), 1);
+
+        assertThat(primeiraPagina.total()).isEqualTo(11);
+        assertThat(primeiraPagina.totalPaginas()).isEqualTo(2);
+        assertThat(primeiraPagina.itens()).hasSize(10).extracting(item -> item.status())
+                .containsOnly("AGUARDANDO_CONFIRMACAO", "CONFIRMADA", "REALIZADA");
+        assertThat(primeiraPagina.itens()).anyMatch(item -> item.id().equals(emAtendimento.getId()) && item.iniciadaEm() != null);
+        assertThat(segundaPagina.itens()).singleElement().satisfies(item -> assertThat(item.status()).isEqualTo("REALIZADA"));
+    }
+
     @Test void confirmarExigeSolicitacaoFuturaEVersaoAtual() {
         var consulta = consulta(agora().plusDays(1), "AGUARDANDO_CONFIRMACAO");
         assertThatThrownBy(() -> service.confirmar(nutri, paciente.getId(), consulta.getId(), 99L)).isInstanceOf(ConsultaConflitoException.class);
@@ -29,7 +53,7 @@ class ConsultaServiceTest extends ClinicalServiceTestSupport {
     }
     @Test void iniciarMarcaAtendimentoEImpedeReinicioECancelamento() {
         registrarMedidasLegadasDaAnamnese();
-        var consulta = consulta(agora().plusMinutes(5), "CONFIRMADA");
+        var consulta = consulta(agora(), "CONFIRMADA");
         var resposta = service.iniciar(nutri, paciente.getId(), consulta.getId(), consulta.getVersao());
         assertThat(resposta.iniciadaEm()).isNotNull();
         assertThat(resposta.podeIniciar()).isFalse();
@@ -41,25 +65,32 @@ class ConsultaServiceTest extends ClinicalServiceTestSupport {
         assertThatThrownBy(() -> service.iniciar(nutri, paciente.getId(), consulta.getId(), consulta.getVersao())).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.cancelar(nutri, paciente.getId(), consulta.getId(), consulta.getVersao())).isInstanceOf(IllegalArgumentException.class);
     }
-    @Test void permiteIniciarConfirmadasComAntecedenciaOuAtrasoERejeitaPendente() {
+    @Test void permiteIniciarNoHorarioOuDepoisERejeitaConsultaFuturaOuPendente() {
         var futura = consulta(agora().plusHours(1), "CONFIRMADA");
+        var pontual = consulta(agora(), "CONFIRMADA");
         var passada = consulta(agora().minusHours(1), "CONFIRMADA");
-        var pendente = consulta(agora().plusMinutes(5), "AGUARDANDO_CONFIRMACAO");
-        for (var confirmada : java.util.List.of(futura, passada)) {
+        var pendente = consulta(agora().minusMinutes(5), "AGUARDANDO_CONFIRMACAO");
+        assertThat(service.buscar(nutri, paciente.getId(), futura.getId()).podeIniciar()).isFalse();
+        assertThatThrownBy(() -> service.iniciar(nutri, paciente.getId(), futura.getId(), futura.getVersao()))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("horário agendado");
+        assertThat(futura.getIniciadaEm()).isNull();
+        for (var confirmada : java.util.List.of(pontual, passada)) {
+            assertThat(service.buscar(nutri, paciente.getId(), confirmada.getId()).podeIniciar()).isTrue();
             assertThat(service.iniciar(nutri, paciente.getId(), confirmada.getId(), confirmada.getVersao()).iniciadaEm()).isNotNull();
         }
         assertThatThrownBy(() -> service.iniciar(nutri, paciente.getId(), pendente.getId(), pendente.getVersao()))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(pendente.getIniciadaEm()).isNull();
     }
-    @Test void consultaIniciadaPodeSerConcluidaAntesDoHorarioAgendado() {
+    @Test void consultaLegadaJaIniciadaPodeSerConcluidaAntesDoHorarioAgendado() {
         var consulta = consulta(agora().plusMinutes(10), "CONFIRMADA");
-        var iniciada = service.iniciar(nutri, paciente.getId(), consulta.getId(), consulta.getVersao());
+        consulta.iniciar(agora());
+        consultas.flush();
         var avaliacao = new AvaliacaoRequest(
                 new BigDecimal("75"), new BigDecimal("1.80"),
                 null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
         var request = new ConsultaRequest(
-                consulta.getDataHora(), "REALIZADA", "Consulta concluída", avaliacao, iniciada.versao());
+                consulta.getDataHora(), "REALIZADA", "Consulta concluída", avaliacao, consulta.getVersao());
 
         var concluida = service.atualizar(nutri, paciente.getId(), consulta.getId(), request);
         assertThat(concluida.status()).isEqualTo("REALIZADA");

@@ -1,13 +1,11 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
-import { forkJoin } from 'rxjs';
 
-import { PacientesService } from '../../../core/services/pacientes.service';
 import { EstadoVazioComponent } from '../../../shared/components/estado-vazio/estado-vazio.component';
-import { PatientTabsComponent } from '../../../shared/components/patient-tabs/patient-tabs.component';
-import { TituloPacienteComponent } from '../../../shared/components/avatar-paciente/titulo-paciente.component';
 import { formatarDataBr } from '../../../shared/utils/data-br.util';
 import { Avaliacao, ClinicoService, Historico } from '../clinico.service';
+import { rotaDaFicha } from '../../pacientes/ficha-paciente.routes';
 
 type Campo = keyof Pick<Avaliacao,
   'peso' | 'imc' | 'percentualGordura' | 'massaMuscularKg' | 'massaMagraKg' | 'massaGordaKg' | 'somaSetePregas' |
@@ -46,14 +44,14 @@ interface Barra {
 
 @Component({
   selector: 'app-historico-paciente',
-  imports: [EstadoVazioComponent, PatientTabsComponent, TituloPacienteComponent],
+  imports: [EstadoVazioComponent],
   templateUrl: './historico.component.html',
   styleUrl: './historico.component.css'
 })
 export class HistoricoComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly clinico = inject(ClinicoService);
-  private readonly pacientes = inject(PacientesService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly largura = 640;
   private readonly alturaView = 196;
   private readonly margem = 28;
@@ -93,21 +91,13 @@ export class HistoricoComponent implements OnInit {
   };
 
   readonly grades = [48, 84, 120, 156];
-  patientId = 0;
-  nome = '';
   historico: Historico | null = null;
   erro = '';
 
   ngOnInit(): void {
-    this.patientId = Number(this.route.snapshot.paramMap.get('id'));
-    forkJoin({
-      paciente: this.pacientes.buscarPorId(this.patientId),
-      historico: this.clinico.historico(this.patientId)
-    }).subscribe({
-      next: ({ paciente, historico }) => {
-        this.nome = paciente.nome;
-        this.historico = historico;
-      },
+    const pacienteId = Number(rotaDaFicha(this.route).snapshot.paramMap.get('id'));
+    this.clinico.historico(pacienteId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: historico => this.historico = historico,
       error: () => {
         this.erro = 'Não foi possível carregar o histórico.';
       }

@@ -165,6 +165,12 @@ public class PlanoAlimentar {
     public PlanoAlimentar getPlanoAnterior() { return planoAnterior; }
     public PlanoAlimentar getSucessor() { return sucessor; }
     public LocalDate getSubstituidaEm() { return substituidaEm; }
+    public void encerrarPorNovoVinculo(LocalDate dia) {
+        // substituidaEm é o último dia de vigência efetiva (inclusivo).
+        // Preservar as datas planejadas evita intervalos inválidos em planos futuros.
+        this.substituidaEm = dia.minusDays(1);
+        substituir();
+    }
 
     public void terminarEm(LocalDate fim) { this.vigenciaFim = fim; tocar(); }
     public void substituir() { this.status = "SUBSTITUIDO"; tocar(); }

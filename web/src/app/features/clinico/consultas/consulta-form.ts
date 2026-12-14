@@ -1,4 +1,4 @@
-import { dataIsoValida, horarioCivilIso } from '../../../shared/utils/data-br.util';
+import { dataHoraClinicaAtual, dataIsoValida, horarioCivilIso } from '../../../shared/utils/data-br.util';
 import { Consulta, ConsultaPayload, MedidasConsulta, ModoPercentualGordura } from './consultas.service';
 
 export type CampoMedida = keyof MedidasConsulta;
@@ -68,6 +68,14 @@ export class ConsultaForm {
 
   private get automatico(): boolean {
     return this.modoPercentualGordura === 'AUTOMATICO';
+  }
+
+  get permiteCalculoAutomatico(): boolean {
+    const sexo = (this.sexo ?? '').trim().toLowerCase();
+    const masculino = sexo === 'masculino' || sexo === 'm';
+    const feminino = sexo === 'feminino' || sexo === 'f';
+    const idade = this.idadeNaConsulta(this.dataNascimento ?? '', this.dataHora.slice(0, 10));
+    return (masculino || feminino) && idade !== null && idade >= 18 && idade <= (masculino ? 61 : 55);
   }
 
   definirContextoAntropometrico(dataNascimento: string | null, sexo: string | null): void {
@@ -233,10 +241,7 @@ export class ConsultaForm {
       || this.dataHora < '1900' || this.dataHora >= '2101') {
       errors['dataHora'] = 'Informe uma data e hora válidas, entre 1900 e 2100.';
     } else if (this.status === 'REALIZADA' && !this.iniciada) {
-      // Datas de consultas representam o horario civil da clinica, em Sao Paulo.
-      const agora = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo',
-        year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-        .format(new Date()).replace(' ', 'T');
+      const agora = dataHoraClinicaAtual().slice(0, 16);
       if (this.dataHora > agora) errors['dataHora'] = 'Uma consulta futura não pode ser concluída.';
     }
     if (!STATUS_CONSULTA.some(s => s.value === this.status)) errors['status'] = 'Selecione o status.';

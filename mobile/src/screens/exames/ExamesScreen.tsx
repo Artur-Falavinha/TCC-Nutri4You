@@ -1,11 +1,12 @@
 import { DialogoConfirmacao } from '../../components/feedback/DialogoConfirmacao';
 import { toast } from '../../components/feedback/toast';
-import { CommonActions } from '@react-navigation/native';
+import { CommonActions, useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { DragEvent } from 'react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   Platform,
   Pressable,
   RefreshControl,
@@ -117,39 +118,16 @@ export function ExamesScreen({ navigation }: Props) {
     }
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    const currentRequest = ++requestId.current;
-
-    void listarMeusExames()
-      .then((lista) => {
-        if (active && currentRequest === requestId.current) {
-          setExames(lista);
-        }
-      })
-      .catch((failure: unknown) => {
-        if (active && currentRequest === requestId.current) {
-          setError(
-            extractErrorMessage(
-              failure,
-              'Não foi possível carregar seus pedidos de exames. Tente novamente.'
-            )
-          );
-        }
-      })
-      .finally(() => {
-        if (active && currentRequest === requestId.current) {
-          setLoading(false);
-        }
-      });
-
+  useFocusEffect(useCallback(() => {
+    void carregarExames();
+    const retomada = AppState.addEventListener('change', estado => {
+      if (estado === 'active') void carregarExames(true);
+    });
     return () => {
-      active = false;
-      if (currentRequest === requestId.current) {
-        requestId.current += 1;
-      }
+      retomada.remove();
+      requestId.current += 1;
     };
-  }, []);
+  }, [carregarExames]));
 
   const signOut = async () => {
     await logout();

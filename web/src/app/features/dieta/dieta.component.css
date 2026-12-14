@@ -1,13 +1,12 @@
 @import '../../shared/styles/tooltip.css';
 
-:host { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 100%; }
+:host { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 h4, h5, dl, dd { margin: 0; }
 h2, h3, h4, h5 { font-family: var(--font-heading); overflow-wrap: anywhere; }
 h2 { font-size: 24px; line-height: 1.35; }
 h3 { font-size: 18px; line-height: 1.4; }
 h4 { font-size: 16px; line-height: 1.4; }
 .subtitle, .section-help, .state, .retry-state, .empty-inline, .plan-card__meta, dt, .guidance p, .section-heading > span, .meal-card__heading time, th, .field small, .counter, .optional, .goal-secondary, .food-name small, .food-preview small, .food-preview span { color: var(--color-text-secondary); }
-.page-header { padding: var(--space-24) var(--space-40); background: var(--color-surface-card); border-bottom: 1px solid var(--color-border-default); }
 .canvas { flex: 1; width: 100%; padding: var(--space-24) var(--space-32) var(--space-40); }
 .canvas:has(> app-estado-vazio) { display: flex; flex-direction: column; }
 .canvas > .page-back-action { align-self: flex-start; }
@@ -101,7 +100,7 @@ fieldset { padding: 0; border: 0; }
   .food-editor-row > .icon-action { grid-column: 3; grid-row: 1; }
 }
 @media (max-width: 720px) {
-  .page-header, .canvas { padding-inline: var(--space-16); }
+  .canvas { padding-inline: var(--space-16); }
   .toolbar, .detail-toolbar, .section-heading, .plan-card { align-items: flex-start; flex-direction: column; }
   .toolbar > app-ui-button, .toolbar .actions, .plan-card > .action { width: 100%; }
   .actions > * { flex: 1; }

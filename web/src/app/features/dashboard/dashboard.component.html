@@ -50,25 +50,26 @@
               <div class="donut">
                 <svg viewBox="0 0 200 200" role="img" aria-label="Distribuição por sexo">
                   <circle class="donut__trilha" cx="100" cy="100" [attr.r]="raio" />
-                  <circle class="donut__masculino" cx="100" cy="100" [attr.r]="raio"
-                    [attr.stroke-dasharray]="arco('Masculino')" />
-                  <circle class="donut__feminino" cx="100" cy="100" [attr.r]="raio"
-                    [attr.stroke-dasharray]="arco('Feminino')"
-                    [attr.stroke-dashoffset]="deslocamento('Feminino')" />
+                  @for (categoria of categoriasSexo; track categoria.rotulo) {
+                    @if (quantidade(categoria.rotulo)) {
+                      <circle [attr.class]="'donut__' + categoria.classe" cx="100" cy="100" [attr.r]="raio"
+                        [attr.stroke-dasharray]="arco(categoria.rotulo)"
+                        [attr.stroke-dashoffset]="deslocamento(categoria.rotulo)" />
+                    }
+                  }
                   <text x="100" y="96" text-anchor="middle" class="donut__total">{{ totalPacientes() }}</text>
                   <text x="100" y="118" text-anchor="middle" class="donut__legenda-centro">Pacientes</text>
                 </svg>
                 <ul class="legenda">
-                  <li>
-                    <span class="ponto ponto--masculino"></span>
-                    <i class="ph ph-gender-male" aria-hidden="true"></i>
-                    Masculino · {{ quantidade('Masculino') }} ({{ percentual('Masculino') }}%)
-                  </li>
-                  <li>
-                    <span class="ponto ponto--feminino"></span>
-                    <i class="ph ph-gender-female" aria-hidden="true"></i>
-                    Feminino · {{ quantidade('Feminino') }} ({{ percentual('Feminino') }}%)
-                  </li>
+                  @for (categoria of categoriasSexo; track categoria.rotulo) {
+                    @if (categoria.classe !== 'nao-informado' || quantidade(categoria.rotulo)) {
+                      <li>
+                        <span [class]="'ponto ponto--' + categoria.classe"></span>
+                        <i [class]="'ph ' + categoria.icone" aria-hidden="true"></i>
+                        {{ categoria.rotulo }} · {{ quantidade(categoria.rotulo) }} ({{ percentual(categoria.rotulo) }}%)
+                      </li>
+                    }
+                  }
                 </ul>
               </div>
             }

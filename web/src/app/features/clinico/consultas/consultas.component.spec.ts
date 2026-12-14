@@ -65,12 +65,14 @@ describe('ConsultasComponent', () => {
     component.form.medidas.altura = '170';
   });
 
-  it('mantém aprovação na lista sem abrir consulta pendente e permite abrir após aprovar', () => {
+  it('mostra as ações da lista conforme a etapa do atendimento', () => {
     fixture.destroy();
     TestBed.inject(ActivatedRoute).snapshot.data['editor'] = false;
-    consultas.listar.and.returnValue(of({ pagina: 0, total: 2, totalPaginas: 1, itens: [
+    consultas.listar.and.returnValue(of({ pagina: 0, total: 4, totalPaginas: 1, itens: [
       { ...consultaEmAndamento, id: 91, status: 'AGUARDANDO_CONFIRMACAO', iniciadaEm: null },
-      consultaEmAndamento
+      { ...consultaEmAndamento, id: 92, iniciadaEm: null },
+      consultaEmAndamento,
+      { ...consultaConcluida, id: 93 }
     ] }));
     fixture = TestBed.createComponent(ConsultasComponent);
     fixture.detectChanges();
@@ -78,8 +80,63 @@ describe('ConsultasComponent', () => {
     expect(linhas[0].textContent).toContain('Confirmar');
     expect(linhas[0].textContent).toContain('Recusar');
     expect(linhas[0].textContent).not.toContain('Cancelar');
-    expect(linhas[0].querySelector('a[aria-label^="Abrir consulta"]')).toBeNull();
-    expect(linhas[1].querySelector('a[aria-label^="Abrir consulta"]')).not.toBeNull();
+    expect(linhas[0].querySelector('a')).toBeNull();
+    expect(Array.from(linhas[1].querySelectorAll('button'), botao => botao.textContent?.trim()))
+      .toEqual(['Iniciar Consulta', 'Cancelar']);
+    expect(linhas[1].querySelector('a')).toBeNull();
+    const continuarAtendimento = linhas[2].querySelector('a');
+    expect(continuarAtendimento?.textContent?.trim()).toBe('Continuar atendimento');
+    expect(continuarAtendimento?.getAttribute('aria-label')).toBe('Continuar atendimento de 15/01/2025 14:30');
+    const verConsulta = linhas[3].querySelector('a');
+    expect(verConsulta?.textContent?.trim()).toBe('Ver consulta');
+    expect(verConsulta?.getAttribute('aria-label')).toBe('Ver consulta de 15/01/2025 14:30');
+  });
+
+  for (const editor of [false, true]) {
+    it(`libera Iniciar Consulta no horário de Brasília com ${editor ? 'o detalhe' : 'a lista'} aberto`, fakeAsync(() => {
+      fixture.destroy();
+      const agora = spyOn(Date, 'now').and.returnValue(Date.parse('2026-12-14T16:59:59Z'));
+      TestBed.inject(ActivatedRoute).snapshot.data['editor'] = editor;
+      const consulta = { ...consultaEmAndamento, iniciadaEm: null, dataHora: '2026-12-14T14:00:00' };
+      consultas.buscar.and.returnValue(of(consulta));
+      consultas.listar.and.returnValue(of({ pagina: 0, total: 1, totalPaginas: 1, itens: [consulta] }));
+      fixture = TestBed.createComponent(ConsultasComponent);
+      fixture.detectChanges();
+
+      const pagina = fixture.nativeElement as HTMLElement;
+      const alvoDica = pagina.querySelector<HTMLElement>('.inicio-consulta')!;
+      const botao = alvoDica.querySelector<HTMLButtonElement>('button')!;
+      expect(botao.disabled).toBeTrue();
+      expect(alvoDica.title).toBe('Disponível a partir do horário agendado.');
+      expect(getComputedStyle(alvoDica).cursor).toBe('not-allowed');
+      expect(getComputedStyle(botao).pointerEvents).toBe('none');
+      expect(pagina.textContent).not.toContain('Disponível a partir do horário agendado.');
+      fixture.componentInstance.acao(consulta, 'inicio');
+      expect(consultas.acao).not.toHaveBeenCalled();
+
+      agora.and.returnValue(Date.parse('2026-12-14T17:00:00Z'));
+      tick(1000);
+      fixture.detectChanges();
+
+      expect(botao.disabled).toBeFalse();
+      expect(alvoDica.hasAttribute('title')).toBeFalse();
+      expect(getComputedStyle(botao).pointerEvents).toBe('auto');
+      fixture.destroy();
+    }));
+  }
+
+  it('volta à última página disponível quando a página atual deixa de existir', () => {
+    fixture.destroy();
+    TestBed.inject(ActivatedRoute).snapshot.data['editor'] = false;
+    const primeiraPagina = { pagina: 0, total: 1, totalPaginas: 1, itens: [consultaEmAndamento] };
+    consultas.listar.and.returnValues(of(primeiraPagina), of({ ...primeiraPagina, pagina: 1, itens: [] }), of(primeiraPagina));
+    fixture = TestBed.createComponent(ConsultasComponent);
+    fixture.detectChanges();
+
+    fixture.componentInstance.carregar(1);
+
+    expect(consultas.listar.calls.allArgs()).toEqual([[12, 0], [12, 1], [12, 0]]);
+    expect(fixture.componentInstance.lista).toEqual(primeiraPagina);
   });
 
   it('exibe data e hora da consulta em formato brasileiro e mantém o ISO ao salvar', fakeAsync(() => {
@@ -92,6 +149,7 @@ describe('ConsultasComponent', () => {
   }));
 
   it('liga o seletor ao campo de gordura e apresenta a explicação junto ao input', fakeAsync(() => {
+    component.form.definirContextoAntropometrico('1990-01-01', 'Masculino');
     fixture.detectChanges();
     tick();
     const pagina = fixture.nativeElement as HTMLElement;
@@ -128,6 +186,14 @@ describe('ConsultasComponent', () => {
     expect(gordura.disabled).toBeFalse();
     expect(gordura.readOnly).toBeFalse();
   }));
+
+  it('oculta o cálculo por pregas para paciente fora da faixa e sem cadastro válido', () => {
+    for (const [nascimento, sexo] of [['1950-01-01', 'Masculino'], ['1960-01-01', 'Feminino'], ['2010-01-01', 'Masculino'], [null, null]]) {
+      component.form.definirContextoAntropometrico(nascimento, sexo);
+      fixture.detectChanges();
+      expect(component.modosPercentualGordura.map(m => m.value)).toEqual(['MANUAL']);
+    }
+  });
 
   it('permite concluir a consulta iniciada e bloqueia novas alterações após salvar', () => {
     component.salvar(true);

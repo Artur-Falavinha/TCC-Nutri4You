@@ -1,7 +1,3 @@
-<header class="page-header">
-  <app-titulo-paciente [nome]="nome || 'Paciente'" [pacienteId]="nome && !vinculoEncerrado ? patientId : null" />
-  @if (!vinculoEncerrado) { <app-patient-tabs [patientId]="patientId" /> }
-</header>
 <main class="canvas" [attr.aria-busy]="carregando || salvando">
   <app-form-alert [message]="erro" type="error" />
   @if (carregando) {
@@ -44,15 +40,20 @@
               <button type="button" class="action secondary" [disabled]="salvando" (click)="acao(consulta, 'recusa')">Recusar</button>
             }
             @if (consulta.status === 'CONFIRMADA' && !consulta.iniciadaEm) {
-              <button type="button" class="action primary" [disabled]="salvando || !podeIniciar(consulta)" (click)="acao(consulta, 'inicio')">Iniciar Consulta</button>
+              @let dica = podeIniciar(consulta) ? null : dicaInicioConsulta;
+              <span class="inicio-consulta" [attr.title]="dica">
+                <button type="button" class="action primary" [disabled]="salvando || dica !== null"
+                  [attr.aria-description]="dica" (click)="acao(consulta, 'inicio')">Iniciar Consulta</button>
+              </span>
             }
             @if (!consulta.iniciadaEm && consulta.status === 'CONFIRMADA') {
               <button type="button" class="action secondary" [disabled]="salvando" (click)="acao(consulta, 'cancelamento')">Cancelar</button>
             }
           </div>
-          @if (consulta.status !== 'AGUARDANDO_CONFIRMACAO') {
+          @if (consulta.status === 'REALIZADA' || (consulta.status === 'CONFIRMADA' && consulta.iniciadaEm)) {
+            @let rotuloConsulta = consulta.status === 'REALIZADA' ? 'Ver consulta' : 'Continuar atendimento';
             <a class="action secondary" [routerLink]="['/pacientes', patientId, 'consultas', consulta.id]"
-              [attr.aria-label]="'Abrir consulta de ' + (consulta.dataHora | dataHoraClinica)">Abrir consulta</a>
+              [attr.aria-label]="rotuloConsulta + ' de ' + (consulta.dataHora | dataHoraClinica)">{{ rotuloConsulta }}</a>
           }
         </article>
       } @empty {
@@ -87,7 +88,11 @@
             <app-ui-button label="Concluir consulta" icon="check-circle" [disabled]="salvando" (click)="salvar(true)" />
           }
           @if (consultaAtual && consultaAtual.status === 'CONFIRMADA' && !consultaAtual.iniciadaEm) {
-            <button type="button" class="action primary" [disabled]="salvando || !podeIniciar(consultaAtual)" (click)="acao(consultaAtual, 'inicio')">Iniciar Consulta</button>
+            @let dica = podeIniciar(consultaAtual) ? null : dicaInicioConsulta;
+            <span class="inicio-consulta" [attr.title]="dica">
+              <button type="button" class="action primary" [disabled]="salvando || dica !== null"
+                [attr.aria-description]="dica" (click)="acao(consultaAtual, 'inicio')">Iniciar Consulta</button>
+            </span>
           }
           <a class="action secondary" [routerLink]="['/pacientes', patientId, 'consultas']"
             [attr.aria-disabled]="salvando"><i class="ph ph-arrow-left" aria-hidden="true"></i>{{ alterado ? 'Cancelar' : 'Voltar' }}</a>

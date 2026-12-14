@@ -21,16 +21,16 @@ class VinculoEPrivacidadeTest extends ClinicalServiceTestSupport {
         var primeiroConvite = vinculos.listar(paciente).getFirst();
         vinculos.decidir(paciente, primeiroConvite.id(), primeiroConvite.versao(), true);
         assertThat(vinculos.listarRespostas(nutri)).extracting(resposta -> resposta.tipo())
-                .containsExactly(Tipo.ACEITO);
+                .containsExactly(Tipo.ACEITO, Tipo.ENCERRADO);
 
         gestao.desvincularPaciente(paciente, nutri.getId());
         gestao.vincular(nutri, paciente.getId());
         var segundoConvite = vinculos.listar(paciente).getFirst();
         vinculos.decidir(paciente, segundoConvite.id(), segundoConvite.versao(), false);
         assertThat(vinculos.listarRespostas(nutri)).extracting(resposta -> resposta.tipo())
-                .containsExactly(Tipo.RECUSADO, Tipo.ACEITO);
+                .containsExactly(Tipo.RECUSADO, Tipo.ENCERRADO, Tipo.ACEITO, Tipo.ENCERRADO);
         assertThat(vinculos.listarRespostas(nutri)).extracting(resposta -> resposta.pacienteId())
-                .containsExactly(paciente.getId(), paciente.getId());
+                .containsExactly(paciente.getId(), paciente.getId(), paciente.getId(), paciente.getId());
 
         var outro = nutricionistas.save(new Nutricionista("Outro", "outro-vinculo@example.test",
                 encoder.encode("senha-teste"), "CRN8-98766"));
@@ -84,5 +84,36 @@ class VinculoEPrivacidadeTest extends ClinicalServiceTestSupport {
         assertThat(privacidade.aceitou(paciente)).isTrue();
         assertThat(privacidade.aceitou(outro)).isFalse();
         assertThat(privacidade.consultarAceite(outro)).isNull();
+    }
+
+    @Test void encerramentoPeloProfissionalAvisaPacienteMesmoSemConsultas() {
+        gestao.desvincularNutricionista(nutri, paciente.getId());
+        assertThat(vinculos.listarRespostasPaciente(paciente)).extracting(aviso -> aviso.tipo())
+                .containsExactly(Tipo.ENCERRADO);
+        assertThat(vinculos.listarRespostasPaciente(paciente).getFirst().nutricionistaId()).isEqualTo(nutri.getId());
+        assertThat(vinculos.listarRespostas(nutri)).isEmpty();
+        assertThatThrownBy(() -> gestao.desvincularNutricionista(nutri, paciente.getId()))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(vinculos.listarRespostasPaciente(paciente)).hasSize(1);
+        assertThat(vinculos.listarRespostasPaciente(pacientes.save(TestDataFactory.outroPaciente(encoder)))).isEmpty();
+    }
+
+    @Test void respostasAoPedidoDoPacienteGeramAvisosDistintosEmCadaRevinculo() {
+        gestao.desvincularNutricionista(nutri, paciente.getId());
+        vinculos.solicitar(paciente, nutri.getId());
+        var primeiro = vinculos.listarRecebidas(nutri).getFirst();
+        vinculos.decidirComoNutricionista(nutri, primeiro.id(), primeiro.versao(), true);
+        assertThatThrownBy(() -> vinculos.decidirComoNutricionista(nutri, primeiro.id(), primeiro.versao(), true))
+                .isInstanceOf(org.springframework.orm.ObjectOptimisticLockingFailureException.class);
+        gestao.desvincularNutricionista(nutri, paciente.getId());
+        vinculos.solicitar(paciente, nutri.getId());
+        var segundo = vinculos.listarRecebidas(nutri).getFirst();
+        assertThat(segundo.id()).isEqualTo(primeiro.id());
+        vinculos.decidirComoNutricionista(nutri, segundo.id(), segundo.versao(), false);
+        var avisos = vinculos.listarRespostasPaciente(paciente);
+        assertThat(avisos).extracting(aviso -> aviso.tipo())
+                .containsExactly(Tipo.RECUSADO, Tipo.ENCERRADO, Tipo.ACEITO, Tipo.ENCERRADO);
+        assertThat(avisos).extracting(aviso -> aviso.id()).doesNotHaveDuplicates();
+        assertThat(vinculos.listarRespostas(nutri)).isEmpty();
     }
 }

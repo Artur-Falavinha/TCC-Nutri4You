@@ -11,12 +11,12 @@ import { EstadoVazioComponent } from '../../shared/components/estado-vazio/estad
 import { UiButtonComponent } from '../../shared/components/ui-button/ui-button.component';
 import { UiCheckboxComponent } from '../../shared/components/ui-checkbox/ui-checkbox.component';
 import { UiSelectComponent, UiSelectOption } from '../../shared/components/ui-select/ui-select.component';
-import { PatientTabsComponent } from '../../shared/components/patient-tabs/patient-tabs.component';
 import { TituloPacienteComponent } from '../../shared/components/avatar-paciente/titulo-paciente.component';
 import { AnamneseService } from './anamnese.service';
 import { Anamnese, AnamneseField, Answers, Answer, Patient } from './anamnese.models';
 import { rotuloOpcaoAnamnese } from './anamnese-rotulos';
 import { DialogoConfirmacaoComponent } from '../../shared/components/dialogo-confirmacao/dialogo-confirmacao.component';
+import { rotaDaFicha } from '../pacientes/ficha-paciente.routes';
 
 const ERRO_ENTRADA_REFEICOES = 'Digite apenas números inteiros. Corrija ou limpe o campo.';
 
@@ -24,7 +24,7 @@ const ERRO_ENTRADA_REFEICOES = 'Digite apenas números inteiros. Corrija ou limp
   selector: 'app-anamnese',
   standalone: true,
   imports: [FormsModule, DatePipe, EstadoVazioComponent, UiButtonComponent, UiCheckboxComponent, UiSelectComponent,
-    PatientTabsComponent, TituloPacienteComponent, DialogoConfirmacaoComponent],
+    TituloPacienteComponent, DialogoConfirmacaoComponent],
   templateUrl: './anamnese.component.html',
   styleUrl: './anamnese.component.css'
 })
@@ -58,7 +58,7 @@ export class AnamneseComponent implements OnInit {
 
   ngOnInit(): void {
     if (this.auth.authenticated) void this.initialize();
-    this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
+    rotaDaFicha(this.route).paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
       const id = Number(params.get('id'));
       this.hasRoutePatient = Number.isSafeInteger(id) && id > 0;
       if (this.fields.length && this.auth.authenticated && id > 0 && id !== this.patientId) {
@@ -77,7 +77,7 @@ export class AnamneseComponent implements OnInit {
       this.fields = result.fields;
       this.sections = [...new Set(this.fields.map(f => f.section))];
       this.patients = result.patients;
-      const routeId = this.route.snapshot.paramMap.get('id') ?? this.route.snapshot.queryParamMap.get('pacienteId');
+      const routeId = rotaDaFicha(this.route).snapshot.paramMap.get('id') ?? this.route.snapshot.queryParamMap.get('pacienteId');
       if (routeId) {
         const id = Number(routeId);
         if (!Number.isSafeInteger(id) || id < 1) throw new Error('Paciente inválido.');
@@ -125,6 +125,8 @@ export class AnamneseComponent implements OnInit {
     this.entradaRefeicoesRejeitada = false;
     this.editing = true;
   }
+
+  reabrirSecao(): Promise<void> { return this.cancel(); }
 
   async cancel(): Promise<void> {
     if (!await this.canLeave()) return;

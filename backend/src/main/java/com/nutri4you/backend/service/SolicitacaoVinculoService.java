@@ -2,6 +2,7 @@ package com.nutri4you.backend.service;
 
 import com.nutri4you.backend.dto.NutricionistaVinculoDTO;
 import com.nutri4you.backend.dto.NotificacaoRespostaVinculoDTO;
+import com.nutri4you.backend.dto.NotificacaoVinculoPacienteDTO;
 import com.nutri4you.backend.dto.SolicitacaoVinculoDTO;
 import com.nutri4you.backend.exception.AcessoNegadoException;
 import com.nutri4you.backend.model.Paciente;
@@ -28,15 +29,18 @@ public class SolicitacaoVinculoService {
     private final NutricionistaRepository nutricionistas;
     private final NotificacaoRespostaVinculoRepository notificacoesRespostas;
     private final Clock clock;
+    private final EncerramentoDietaService dietas;
 
     public SolicitacaoVinculoService(RelacaoClinicaRepository relacoes, PacienteRepository pacientes,
                                     NutricionistaRepository nutricionistas,
-                                    NotificacaoRespostaVinculoRepository notificacoesRespostas, Clock clock) {
+                                    NotificacaoRespostaVinculoRepository notificacoesRespostas, Clock clock,
+                                    EncerramentoDietaService dietas) {
         this.relacoes = relacoes;
         this.pacientes = pacientes;
         this.nutricionistas = nutricionistas;
         this.notificacoesRespostas = notificacoesRespostas;
         this.clock = clock;
+        this.dietas = dietas;
     }
 
     public record Profissional(Integer id, String nome) {}
@@ -82,6 +86,11 @@ public class SolicitacaoVinculoService {
         return notificacoesRespostas.listarParaNutricionista(nutricionista.getId(), PageRequest.of(0, 50));
     }
 
+    @Transactional(readOnly = true)
+    public List<NotificacaoVinculoPacienteDTO> listarRespostasPaciente(Paciente paciente) {
+        return notificacoesRespostas.listarParaPaciente(paciente.getId(), PageRequest.of(0, 50));
+    }
+
     @Transactional
     public void decidirComoNutricionista(Nutricionista nutricionista, Integer id, Long versao, Boolean aceitar) {
         var relacao = relacoes.findByIdAndNutricionista_Id(id, nutricionista.getId())
@@ -89,6 +98,9 @@ public class SolicitacaoVinculoService {
                 .orElseThrow(() -> new AcessoNegadoException("Solicitação indisponível para este nutricionista."));
         bloquearPaciente(relacao.getPaciente().getId());
         decidir(relacao, versao, aceitar);
+        notificacoesRespostas.save(new NotificacaoRespostaVinculo(relacao,
+                aceitar ? NotificacaoRespostaVinculo.Tipo.ACEITO : NotificacaoRespostaVinculo.Tipo.RECUSADO,
+                clock.instant(), NotificacaoRespostaVinculo.Destinatario.PACIENTE));
     }
 
     @Transactional(readOnly = true)
@@ -128,6 +140,7 @@ public class SolicitacaoVinculoService {
             relacoes.flush();
         } else {
             exigirSemVinculo(relacao.getPaciente().getId());
+            dietas.aoAtivarVinculo(relacao.getPaciente().getId(), relacao.getNutricionista().getId());
             relacao.reativar();
         }
         relacoes.flush();

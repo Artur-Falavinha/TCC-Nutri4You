@@ -28,12 +28,12 @@ import static com.nutri4you.backend.service.NotificacaoAgendaEmailService.Tipo.R
 public class ConsultaService {
     private static final Set<String> STATUS = Set.of(
             "AGUARDANDO_CONFIRMACAO", "CONFIRMADA", "REALIZADA", "CANCELADA", "RECUSADA");
+    private static final Set<String> STATUS_LISTAGEM = Set.of("AGUARDANDO_CONFIRMACAO", "CONFIRMADA", "REALIZADA");
     private final Clock clock;
     private final com.nutri4you.backend.repository.NutricionistaRepository nutricionistas;
     private final GestaoPacienteService pacientes;
     private final ConsultaRepository consultas;
     private final AvaliacaoAntropometricaRepository avaliacoes;
-    private final HorarioConsultaService horarios;
     private final AnamneseService anamneses;
     private final NotificacaoAgendaEmailService notificacoesEmail;
     private final NotificacaoConsultaPacienteService notificacoesPaciente;
@@ -41,7 +41,7 @@ public class ConsultaService {
     public ConsultaService(GestaoPacienteService pacientes, ConsultaRepository consultas,
                            AvaliacaoAntropometricaRepository avaliacoes, Clock clock,
                            com.nutri4you.backend.repository.NutricionistaRepository nutricionistas,
-                           HorarioConsultaService horarios, AnamneseService anamneses,
+                           AnamneseService anamneses,
                            NotificacaoAgendaEmailService notificacoesEmail,
                            NotificacaoConsultaPacienteService notificacoesPaciente) {
         this.pacientes = pacientes;
@@ -49,7 +49,6 @@ public class ConsultaService {
         this.avaliacoes = avaliacoes;
         this.clock = clock;
         this.nutricionistas = nutricionistas;
-        this.horarios = horarios;
         this.anamneses = anamneses;
         this.notificacoesEmail = notificacoesEmail;
         this.notificacoesPaciente = notificacoesPaciente;
@@ -59,7 +58,8 @@ public class ConsultaService {
     public ConsultasResponse listar(Nutricionista nutricionista, Integer pacienteId, int pagina) {
         pacientes.exigirAcesso(nutricionista, pacienteId);
         if (pagina < 0 || pagina > 100000) throw new IllegalArgumentException("Pagina invalida.");
-        var page = consultas.findByPaciente_IdAndNutricionista_IdAndAvulsaFalse(pacienteId, nutricionista.getId(),
+        var page = consultas.findByPaciente_IdAndNutricionista_IdAndAvulsaFalseAndStatusIn(
+                pacienteId, nutricionista.getId(), STATUS_LISTAGEM,
                 PageRequest.of(pagina, 10, Sort.by(Sort.Direction.DESC, "dataHora", "id")));
         Map<Integer, AvaliacaoAntropometrica> medidas = page.isEmpty() ? Map.of()
                 : avaliacoes.findByConsulta_IdIn(page.stream().map(Consulta::getId).toList()).stream()
@@ -101,11 +101,19 @@ public class ConsultaService {
 
     void iniciarConsulta(Consulta consulta, Long versao) {
         exigirVersao(consulta, versao);
-        if (!"CONFIRMADA".equals(consulta.getStatus()) || consulta.getIniciadaEm() != null) {
+        if (!aguardaInicio(consulta)) {
             throw new IllegalArgumentException("Somente consultas confirmadas e ainda não iniciadas podem começar.");
         }
-        consulta.iniciar(LocalDateTime.now(clock));
+        LocalDateTime agora = LocalDateTime.now(clock);
+        if (consulta.getDataHora().isAfter(agora)) {
+            throw new IllegalArgumentException("O atendimento só pode ser iniciado a partir do horário agendado.");
+        }
+        consulta.iniciar(agora);
         consultas.flush();
+    }
+
+    private boolean aguardaInicio(Consulta consulta) {
+        return "CONFIRMADA".equals(consulta.getStatus()) && consulta.getIniciadaEm() == null;
     }
 
     @Transactional
@@ -231,7 +239,7 @@ public class ConsultaService {
         if (existente != null && request.avaliacao() == null) {
             throw new IllegalArgumentException("Mantenha peso e altura da avaliacao ja registrada.");
         }
-        validarHorarioLivre(consulta.getNutricionista().getId(), request, consulta.getId());
+        // O atendimento mantém o horário original; disponibilidade é validada na agenda.
         consulta.atualizar(request.dataHora(), request.status(), observacao(request));
         AvaliacaoAntropometrica avaliacao = salvarMedidas(consulta, request.avaliacao(), existente);
         consultas.flush();
@@ -289,12 +297,6 @@ public class ConsultaService {
         return request.observacao() == null || request.observacao().isBlank() ? null : request.observacao().trim();
     }
 
-    private void validarHorarioLivre(Integer nutricionistaId, ConsultaRequest request, Integer ignorarConsultaId) {
-        if (!("CANCELADA".equals(request.status()) || "RECUSADA".equals(request.status()))) {
-            horarios.exigirHorarioLivre(nutricionistaId, request.dataHora(), ignorarConsultaId);
-        }
-    }
-
     ConsultaResponse respostaComMedidas(Consulta consulta) {
         return resposta(consulta, avaliacoes.findByConsulta_Id(consulta.getId()).orElse(null), true);
     }
@@ -312,7 +314,7 @@ public class ConsultaService {
                 : null;
         return new ConsultaResponse(c.getId(), c.getPaciente().getId(), c.getDataHora(), c.getStatus(),
                 c.getObservacao(), c.getVersao(), a == null ? null : MedidasAntropometricas.paraResposta(a),
-                c.getIniciadaEm(), "CONFIRMADA".equals(c.getStatus()) && c.getIniciadaEm() == null,
+                c.getIniciadaEm(), aguardaInicio(c) && !c.getDataHora().isAfter(LocalDateTime.now(clock)),
                 contexto);
     }
 }

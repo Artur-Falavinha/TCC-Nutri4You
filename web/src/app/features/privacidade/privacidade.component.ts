@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { environment } from '../../../environments/environment';
 import { ApiService } from '../../core/services/api.service';
 
-export const VERSAO_TERMOS = '2026-11-22';
+export const VERSAO_TERMOS = '2026-12-06';
 export const URL_TERMOS = `${environment.apiBaseUrl}/privacidade/termos`;
 interface Aceite { versao: string; aceito: boolean; aceitoEm: string | null }
 

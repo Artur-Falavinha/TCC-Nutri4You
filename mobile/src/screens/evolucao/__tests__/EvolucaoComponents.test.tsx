@@ -1,3 +1,4 @@
+import { useFocusEffect } from '@react-navigation/native';
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import { Text } from 'react-native';
@@ -11,6 +12,11 @@ import {
 } from '../../../core/evolucao/evolucao.service';
 import { carregarPerfil } from '../../../core/perfil/perfil.service';
 import { colors } from '../../../theme/tokens';
+
+jest.mock('@react-navigation/native', () => ({
+  ...jest.requireActual('@react-navigation/native'),
+  useFocusEffect: jest.fn(callback => jest.requireActual('react').useEffect(callback, [callback]))
+}));
 
 const mockFeatherIcon = (props: Record<string, unknown>) =>
   React.createElement('Feather', props);
@@ -45,6 +51,18 @@ jest.mock('../../../components/navigation/SideMenu', () => ({
 }));
 
 describe('Evolução Components', () => {
+  it('consulta novamente as avaliações ao retornar à tela existente', async () => {
+    jest.mocked(carregarEvolucao).mockResolvedValue({consultas:[],avaliacoes:[]});
+    jest.mocked(carregarPerfil).mockResolvedValue({id:1,nome:'Paciente',email:'p@example.invalid',telefone:null,sexo:null,dataNascimento:null});
+    let tree!: renderer.ReactTestRenderer;
+    await act(async () => { tree = renderer.create(<EvolucaoScreen navigation={{navigate:jest.fn()} as never} route={{key:'Evolucao',name:'Evolucao'} as never} />); });
+    const antes = jest.mocked(carregarEvolucao).mock.calls.length;
+    const foco = jest.mocked(useFocusEffect).mock.calls.at(-1)![0];
+    let limpar: void | (() => void);
+    await act(async () => { limpar = foco(); });
+    expect(jest.mocked(carregarEvolucao).mock.calls.length).toBe(antes+1);
+    await act(async () => { limpar?.(); tree.unmount(); });
+  });
   describe('EvolucaoLineChart', () => {
     it('renderiza mensagem de estado vazio quando não há dados', async () => {
       let tree: renderer.ReactTestRenderer | undefined;

@@ -1,4 +1,4 @@
-import { Component, DestroyRef, HostListener, OnInit, inject } from '@angular/core';
+import { Component, DestroyRef, HostListener, OnInit, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, CanDeactivateFn, Router, RouterLink } from '@angular/router';
@@ -8,15 +8,15 @@ import { ApiErrorResponse } from '../../../core/models/api-response.model';
 import { PacientesService } from '../../../core/services/pacientes.service';
 import { EstadoVazioComponent } from '../../../shared/components/estado-vazio/estado-vazio.component';
 import { FormAlertComponent } from '../../../shared/components/form-alert/form-alert.component';
-import { PatientTabsComponent } from '../../../shared/components/patient-tabs/patient-tabs.component';
-import { TituloPacienteComponent } from '../../../shared/components/avatar-paciente/titulo-paciente.component';
 import { UiButtonComponent } from '../../../shared/components/ui-button/ui-button.component';
 import { UiInputComponent } from '../../../shared/components/ui-input/ui-input.component';
 import { UiSelectComponent } from '../../../shared/components/ui-select/ui-select.component';
 import { DataHoraClinicaPipe } from '../../../shared/pipes/data-hora-clinica.pipe';
+import { dataHoraClinicaAtual, horarioCivilIso } from '../../../shared/utils/data-br.util';
 import { DialogoConfirmacaoComponent } from '../../../shared/components/dialogo-confirmacao/dialogo-confirmacao.component';
 import { CAMPOS_MEDIDAS, CampoMedida, ConsultaForm, STATUS_CONSULTA, decimal } from './consulta-form';
 import { Consulta, ConsultaPayload, ConsultasService, ModoPercentualGordura, PaginaConsultas } from './consultas.service';
+import { pacienteDaFicha, rotaDaFicha } from '../../pacientes/ficha-paciente.routes';
 
 const MENSAGENS_ACAO_CONSULTA = {
   inicio: 'Atendimento iniciado.',
@@ -29,7 +29,7 @@ type AcaoConsulta = keyof typeof MENSAGENS_ACAO_CONSULTA;
 
 @Component({
   selector: 'app-consultas',
-  imports: [DataHoraClinicaPipe, FormsModule, RouterLink, EstadoVazioComponent, PatientTabsComponent, TituloPacienteComponent, UiButtonComponent,
+  imports: [DataHoraClinicaPipe, FormsModule, RouterLink, EstadoVazioComponent, UiButtonComponent,
     UiInputComponent, UiSelectComponent, FormAlertComponent, DialogoConfirmacaoComponent],
   templateUrl: './consultas.component.html',
   styleUrl: './consultas.component.css'
@@ -44,14 +44,18 @@ export class ConsultasComponent implements OnInit {
   private readonly pacientes = inject(PacientesService);
   private readonly service = inject(ConsultasService);
   private readonly destroyRef = inject(DestroyRef);
-  patientId = Number(this.route.snapshot.paramMap.get('id'));
+  private readonly horarioClinica = signal(dataHoraClinicaAtual());
+  protected readonly dicaInicioConsulta = 'Disponível a partir do horário agendado.';
+  patientId = Number(rotaDaFicha(this.route).snapshot.paramMap.get('id'));
   readonly consultaId = this.route.snapshot.paramMap.has('consultaId')
     ? Number(this.route.snapshot.paramMap.get('consultaId')) : null;
   readonly editor = !!this.route.snapshot.data['editor'];
-  readonly modosPercentualGordura = [
-    { value: 'AUTOMATICO', label: 'Calcular pelas 7 pregas' },
-    { value: 'MANUAL', label: 'Informar manualmente' }
-  ];
+  get modosPercentualGordura() {
+    const manual = { value: 'MANUAL', label: 'Informar manualmente' };
+    return this.form.permiteCalculoAutomatico
+      ? [{ value: 'AUTOMATICO', label: 'Calcular pelas 7 pregas' }, manual]
+      : [manual];
+  }
   consultaAtual: Consulta | null = null;
   readonly grupos = [
     { titulo: 'Medidas antropométricas e composição corporal', campos: CAMPOS_MEDIDAS.slice(0, 6) },
@@ -60,7 +64,6 @@ export class ConsultasComponent implements OnInit {
   ];
   readonly decimal = decimal;
   form = new ConsultaForm();
-  nome = '';
   carregando = true;
   carregado = false;
   salvando = false;
@@ -73,6 +76,8 @@ export class ConsultasComponent implements OnInit {
   ngOnInit(): void {
     this.carregar();
     this.monitorarVinculo();
+    timer(1000, 1000).pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.horarioClinica.set(dataHoraClinicaAtual()));
   }
 
   private monitorarVinculo(): void {
@@ -96,14 +101,19 @@ export class ConsultasComponent implements OnInit {
     if (this.salvando) return;
     this.carregando = true;
     this.erro = '';
+    const perfil = pacienteDaFicha(this.route);
     forkJoin({
-      paciente: this.pacientes.buscarPorId(this.patientId),
+      paciente: perfil ? of(perfil) : this.pacientes.buscarPorId(this.patientId),
       consulta: this.editor && this.consultaId !== null
         ? this.service.buscar(this.patientId, this.consultaId) : of(null),
       lista: !this.editor ? this.service.listar(this.patientId, pagina) : of(null)
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: ({ paciente, consulta, lista }) => {
-        this.nome = paciente.nome;
+        const ultimaPagina = Math.max(0, (lista?.totalPaginas ?? 0) - 1);
+        if (lista && lista.pagina > ultimaPagina) {
+          this.carregar(ultimaPagina);
+          return;
+        }
         if (consulta) {
           this.form.definirContextoAntropometrico(
             consulta.contextoClinico?.dataNascimento ?? paciente.dataNascimento ?? null,
@@ -175,12 +185,16 @@ export class ConsultasComponent implements OnInit {
     return this.consultaAtual?.status === 'CONFIRMADA' && !!this.consultaAtual.iniciadaEm;
   }
   podeIniciar(c: Consulta): boolean {
-    return c.status === 'CONFIRMADA' && !c.iniciadaEm;
+    return c.status === 'CONFIRMADA' && !c.iniciadaEm && !!horarioCivilIso(c.dataHora)
+      && c.dataHora <= this.horarioClinica();
   }
   acao(c: Consulta, acao: AcaoConsulta): void {
     if (this.salvando) return;
-    if (acao === 'inicio') this.executarAcao(c, acao);
-    else this.decisaoConsulta = { consulta: c, tipo: acao };
+    if (acao === 'inicio') {
+      if (this.podeIniciar(c)) this.executarAcao(c, acao);
+    } else {
+      this.decisaoConsulta = { consulta: c, tipo: acao };
+    }
   }
   confirmarDecisaoConsulta(): void {
     const decisao = this.decisaoConsulta;
@@ -215,7 +229,6 @@ export class ConsultasComponent implements OnInit {
 
     this.vinculoEncerrado = true;
     this.carregado = false;
-    this.nome = '';
     this.consultaAtual = null;
     this.lista = null;
     this.form = new ConsultaForm();

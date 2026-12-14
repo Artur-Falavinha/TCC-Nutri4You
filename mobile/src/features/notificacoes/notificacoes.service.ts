@@ -25,9 +25,18 @@ export interface AvisoExame {
   criadaEm: string;
 }
 
-export type AvisoPaciente = AvisoConsulta | AvisoPlanoAlimentar | AvisoExame;
+export interface AvisoVinculo {
+  id: number;
+  nutricionistaId: number;
+  nutricionistaNome: string;
+  tipo: 'ACEITO' | 'RECUSADO' | 'ENCERRADO';
+  criadaEm: string;
+}
+
+export type AvisoPaciente = AvisoConsulta | AvisoPlanoAlimentar | AvisoExame | AvisoVinculo;
 
 export function chaveAviso(aviso: AvisoPaciente): string {
+  if ('nutricionistaNome' in aviso) return 'resposta-vinculo:' + aviso.id;
   if ('exameNome' in aviso) return 'exame:' + aviso.id;
   return 'atualizacao' in aviso ? 'plano:' + aviso.id : 'aviso:' + aviso.id;
 }
@@ -42,4 +51,8 @@ export function listarAvisosPlanos(): Promise<AvisoPlanoAlimentar[]> {
 
 export function listarAvisosExames(): Promise<AvisoExame[]> {
   return apiClient.get<AvisoExame[]>('/usuarios/me/notificacoes-exames');
+}
+
+export function listarAvisosVinculos(): Promise<AvisoVinculo[]> {
+  return apiClient.get<AvisoVinculo[]>('/usuarios/me/notificacoes-vinculos');
 }

@@ -46,7 +46,7 @@ public class CalendarioAgendaService {
                 inicio.atStartOfDay().minusMinutes(Consulta.DURACAO_MINUTOS), fim.atStartOfDay());
         List<Consulta> visiveis = consultas.listarVisiveisNoPainel(nutricionista.getId(),
                 inicio.atStartOfDay(), fim.atStartOfDay(), StatusRelacaoClinica.ATIVA);
-        Map<LocalDate, List<Compromisso>> compromissos = agruparCompromissos(ocupadas, visiveis);
+        Map<LocalDate, List<Compromisso>> compromissos = agruparCompromissos(ocupadas, visiveis, agora);
         Map<Integer, List<HorarioAtendimentoDTO>> disponibilidade = horarios.listar(nutricionista).stream()
                 .collect(Collectors.groupingBy(HorarioAtendimentoDTO::diaSemana));
 
@@ -57,19 +57,23 @@ public class CalendarioAgendaService {
         return new SemanaAgendaDTO(inicio, hoje, Consulta.DURACAO_MINUTOS, dias);
     }
 
-    private Map<LocalDate, List<Compromisso>> agruparCompromissos(List<Consulta> ocupadas, List<Consulta> visiveis) {
+    private Map<LocalDate, List<Compromisso>> agruparCompromissos(List<Consulta> ocupadas, List<Consulta> visiveis,
+                                                                LocalDateTime agora) {
         Map<Integer, Compromisso> porId = new HashMap<>();
-        ocupadas.forEach(consulta -> porId.put(consulta.getId(), compromisso(consulta, null)));
-        visiveis.forEach(consulta -> porId.put(consulta.getId(), compromisso(consulta, consulta.getPaciente().getNome())));
+        ocupadas.forEach(consulta -> porId.put(consulta.getId(), compromisso(consulta, null, agora)));
+        visiveis.forEach(consulta -> porId.put(consulta.getId(), compromisso(consulta, consulta.getPaciente().getNome(), agora)));
 
         return porId.values().stream()
                 .sorted(Comparator.comparing(Compromisso::dataHora).thenComparing(Compromisso::id))
                 .collect(Collectors.groupingBy(compromisso -> compromisso.dataHora().toLocalDate()));
     }
 
-    private Compromisso compromisso(Consulta consulta, String pacienteNome) {
+    private Compromisso compromisso(Consulta consulta, String pacienteNome, LocalDateTime agora) {
         boolean emAtendimento = "CONFIRMADA".equals(consulta.getStatus()) && consulta.getIniciadaEm() != null;
-        return new Compromisso(consulta.getId(), consulta.getDataHora(), consulta.getStatus(), pacienteNome, emAtendimento);
+        boolean podeConfirmar = pacienteNome != null && "AGUARDANDO_CONFIRMACAO".equals(consulta.getStatus())
+                && consulta.getDataHora().isAfter(agora);
+        return new Compromisso(consulta.getId(), consulta.getDataHora(), consulta.getStatus(), pacienteNome, emAtendimento,
+                podeConfirmar ? consulta.getVersao() : null, podeConfirmar ? consulta.isAvulsa() : null);
     }
 
     private Dia montarDia(LocalDate data, LocalDateTime agora, List<HorarioAtendimentoDTO> disponibilidade,

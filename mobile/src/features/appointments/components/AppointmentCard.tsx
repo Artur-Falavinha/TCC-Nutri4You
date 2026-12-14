@@ -1,4 +1,5 @@
 import { Feather } from '@expo/vector-icons';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors, fontFamily, radius, spacing } from '../../../theme/tokens';
@@ -27,7 +28,16 @@ export function AppointmentCard({
   onReschedule,
   onCancel
 }: AppointmentCardProps) {
-  const confirmed = appointment.status === 'CONFIRMADA' && !appointment.iniciadaEm;
+  const [agora, setAgora] = useState(Date.now);
+  useEffect(() => {
+    const intervalo = setInterval(() => setAgora(Date.now()), 1000);
+    return () => clearInterval(intervalo);
+  }, []);
+  // A API usa o horário civil de Brasília, independentemente do fuso do aparelho.
+  const permiteAcoes = () => appointment.status === 'CONFIRMADA' && !appointment.iniciadaEm
+    && Date.parse(appointment.dataHora + '-03:00') > Date.now();
+  const confirmed = appointment.status === 'CONFIRMADA' && !appointment.iniciadaEm
+    && Date.parse(appointment.dataHora + '-03:00') > agora;
   const pending = appointment.status === 'AGUARDANDO_CONFIRMACAO';
   const canceled = appointment.status === 'CANCELADA' || appointment.status === 'RECUSADA';
 
@@ -73,7 +83,7 @@ export function AppointmentCard({
         <>
           <Pressable
             style={({ pressed }) => [styles.calendarButton, pressed && styles.pressed]}
-            onPress={() => onAddToCalendar(appointment)}
+            onPress={() => { if (permiteAcoes()) onAddToCalendar(appointment); }}
             accessibilityRole="button"
             accessibilityLabel="Adicionar consulta ao Google Agenda"
           >
@@ -83,14 +93,14 @@ export function AppointmentCard({
           <View style={styles.actions}>
             <Pressable
               style={({ pressed }) => [styles.rescheduleButton, pressed && styles.pressed]}
-              onPress={() => onReschedule(appointment)}
+              onPress={() => { if (permiteAcoes()) onReschedule(appointment); }}
               accessibilityRole="button"
             >
               <Text style={styles.rescheduleText}>Reagendar</Text>
             </Pressable>
             <Pressable
               style={({ pressed }) => [styles.cancelButton, pressed && styles.pressed]}
-              onPress={() => onCancel(appointment)}
+              onPress={() => { if (permiteAcoes()) onCancel(appointment); }}
               accessibilityRole="button"
             >
               <Text style={styles.cancelText}>Cancelar</Text>
