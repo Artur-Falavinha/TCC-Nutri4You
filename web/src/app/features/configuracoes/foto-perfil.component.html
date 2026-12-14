@@ -1,6 +1,6 @@
 <div class="identidade">
   <div class="identidade__titular">
-    <app-avatar-perfil [nome]="nome()" [url]="foto.url()" />
+    <app-avatar-perfil [url]="foto.url()" />
     <div class="identidade__dados">
       <p #identidade class="identidade__nome" tabindex="-1">{{ nome() }}</p>
       <p class="perfil">Nutricionista</p>
@@ -41,7 +41,7 @@
 @if (remocaoAberta()) {
   <app-dialogo-confirmacao
     titulo="Remover foto de perfil?"
-    descricao="Seu perfil voltará a mostrar o avatar padrão."
+    descricao="Seu perfil voltará a mostrar o ícone padrão."
     confirmar="Remover foto"
     voltar="Manter foto"
     icone="trash"

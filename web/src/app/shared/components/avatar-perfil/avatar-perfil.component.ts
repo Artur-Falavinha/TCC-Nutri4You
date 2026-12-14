@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
 @Component({
   selector: 'app-avatar-perfil',
@@ -7,8 +7,6 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
   template: `
     @if (url(); as imagem) {
       <img [src]="imagem" alt="" />
-    } @else if (iniciais()) {
-      <span>{{ iniciais() }}</span>
     } @else {
       <i class="ph ph-user"></i>
     }
@@ -27,16 +25,8 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
       font-size: calc(var(--tamanho-avatar, 2rem) / 2);
     }
     img { width: 100%; height: 100%; object-fit: cover; }
-    span { font-family: var(--font-heading); font-size: 0.85em; font-weight: 700; }
   `
 })
 export class AvatarPerfilComponent {
-  readonly nome = input('');
   readonly url = input<string | null>(null);
-  protected readonly iniciais = computed(() => {
-    const partes = this.nome().trim().split(/\s+/);
-    const primeira = Array.from(partes[0] ?? '')[0] ?? '';
-    const ultima = partes.length > 1 ? (Array.from(partes.at(-1) ?? '')[0] ?? '') : '';
-    return (primeira + ultima).toLocaleUpperCase('pt-BR');
-  });
 }
