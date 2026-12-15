@@ -86,7 +86,17 @@ class GestaoPacienteControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data", hasSize(1)))
                 .andExpect(jsonPath("$.data[0].email").value("paciente@teste.com"))
+                .andExpect(jsonPath("$.data[0].cpf").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.data[0].relacaoAtiva").value(true));
+    }
+
+    @Test
+    void fichaAutorizadaMantemCpf() throws Exception {
+        mockMvc.perform(get("/api/v1/gestao-pacientes/{id}", pacienteVisivel.getId())
+                        .header("Authorization", "Bearer " + loginComoNutricionista()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.cpf").isNotEmpty())
+                .andExpect(jsonPath("$.data.cpf").value(pacienteVisivel.getCpf()));
     }
 
     @Test
@@ -97,7 +107,9 @@ class GestaoPacienteControllerTest {
                         .param("email", "outro@teste.com")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.email").value("outro@teste.com"));
+                .andExpect(jsonPath("$.data", org.hamcrest.Matchers.aMapWithSize(2)))
+                .andExpect(jsonPath("$.data.id").value(pacienteOculto.getId()))
+                .andExpect(jsonPath("$.data.nome").value("Outro Paciente"));
     }
 
     @Test
@@ -108,6 +120,8 @@ class GestaoPacienteControllerTest {
                         .param("cpf", "987.654.321-00")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data", org.hamcrest.Matchers.aMapWithSize(2)))
+                .andExpect(jsonPath("$.data.id").value(pacienteOculto.getId()))
                 .andExpect(jsonPath("$.data.nome").value("Outro Paciente"));
     }
 
@@ -128,7 +142,9 @@ class GestaoPacienteControllerTest {
                         .param("email", "cpf-legado-a@example.test")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.cpf").value("001.234.567-89"));
+                .andExpect(jsonPath("$.data.nome").value("Paciente A"))
+                .andExpect(jsonPath("$.data.cpf").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.data.email").doesNotHaveJsonPath());
     }
 
     @Test

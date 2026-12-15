@@ -1,5 +1,6 @@
 package com.nutri4you.backend.service;
 
+import com.nutri4you.backend.dto.PacienteListaDTO;
 import com.nutri4you.backend.dto.PacienteResumoDTO;
 import com.nutri4you.backend.dto.PacienteResponseDTO;
 import com.nutri4you.backend.exception.AcessoNegadoException;
@@ -58,12 +59,9 @@ public class GestaoPacienteService {
     }
 
     @Transactional(readOnly = true)
-    public List<PacienteResponseDTO> listarParaNutricionista(Nutricionista nutricionista) {
+    public List<PacienteListaDTO> listarParaNutricionista(Nutricionista nutricionista) {
         return pacienteRepository
-                .findVisiveisParaNutricionista(nutricionista.getId(), StatusRelacaoClinica.ATIVA)
-                .stream()
-                .map(paciente -> paraResponse(paciente, nutricionista))
-                .toList();
+                .findVisiveisParaNutricionista(nutricionista.getId(), StatusRelacaoClinica.ATIVA);
     }
 
     @Transactional(readOnly = true)
@@ -223,11 +221,7 @@ public class GestaoPacienteService {
     }
 
     private PacienteResumoDTO paraResumo(Paciente paciente) {
-        return new PacienteResumoDTO(
-                paciente.getId(),
-                paciente.getNome(),
-                paciente.getEmail(),
-                paciente.getCpf());
+        return new PacienteResumoDTO(paciente.getId(), paciente.getNome());
     }
 
 }

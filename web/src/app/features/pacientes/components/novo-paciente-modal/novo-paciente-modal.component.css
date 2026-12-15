@@ -20,9 +20,3 @@
   font-weight: 700;
   color: var(--color-text-primary);
 }
-
-.busca-resultado__email {
-  font-family: var(--font-body);
-  font-size: var(--text-sm);
-  color: var(--color-text-secondary);
-}

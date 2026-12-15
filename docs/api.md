@@ -27,8 +27,9 @@ Use os [controllers](../backend/src/main/java/com/nutri4you/backend/controller/)
 
 | Método | Rota sem o prefixo da API | Uso |
 | --- | --- | --- |
-| GET | `/gestao-pacientes` | Listar pacientes vinculados |
-| GET | `/gestao-pacientes/busca` | Localizar por e-mail ou CPF |
+| GET | `/gestao-pacientes` | Listar pacientes com vínculo ativo, sem CPF. O portal filtra a lista por nome, e-mail ou telefone. |
+| GET | `/gestao-pacientes/busca` | Informar e-mail ou CPF exato para convidar. O objeto `data` contém apenas `id` e `nome`. |
+| GET | `/gestao-pacientes/{id}` | Consultar a ficha, incluindo o CPF, somente com vínculo ativo. |
 | POST | `/gestao-pacientes/{id}/vincular` | Convidar paciente |
 | DELETE | `/gestao-pacientes/{id}/relacao` | Encerrar pelo nutricionista |
 | DELETE | `/usuarios/me/nutricionistas/{id}/relacao` | Encerrar pelo paciente |

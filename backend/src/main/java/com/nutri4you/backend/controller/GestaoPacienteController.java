@@ -2,6 +2,7 @@ package com.nutri4you.backend.controller;
 
 import com.nutri4you.backend.dto.ApiResponse;
 import com.nutri4you.backend.dto.MensagemResponse;
+import com.nutri4you.backend.dto.PacienteListaDTO;
 import com.nutri4you.backend.dto.PacienteResumoDTO;
 import com.nutri4you.backend.dto.PacienteResponseDTO;
 import com.nutri4you.backend.exception.AcessoNegadoException;
@@ -32,7 +33,7 @@ public class GestaoPacienteController {
     }
 
     @GetMapping
-    public ResponseEntity<ApiResponse<List<PacienteResponseDTO>>> listar(Authentication authentication) {
+    public ResponseEntity<ApiResponse<List<PacienteListaDTO>>> listar(Authentication authentication) {
         Nutricionista nutricionista = extrairNutricionista(authentication);
         return ResponseEntity.ok(ApiResponse.ok(
                 gestaoPacienteService.listarParaNutricionista(nutricionista),

@@ -12,7 +12,7 @@ import {
   RelacaoPacienteModalComponent
 } from '../../components/relacao-paciente-modal/relacao-paciente-modal.component';
 import { PacientesService } from '../../../../core/services/pacientes.service';
-import { Paciente } from '../../../../core/models/paciente.models';
+import { PacienteLista } from '../../../../core/models/paciente.models';
 import { ApiErrorResponse } from '../../../../core/models/api-response.model';
 import { AvatarPacienteComponent } from '../../../../shared/components/avatar-paciente/avatar-paciente.component';
 import { PageHeaderComponent } from '../../../../shared/components/page-header/page-header.component';
@@ -42,12 +42,12 @@ export class PacientesListaComponent implements OnInit {
   readonly pageSize = 10;
 
   state: ListaState = 'loading';
-  pacientes: Paciente[] = [];
+  pacientes: PacienteLista[] = [];
   errorMessage = '';
   modalAberto = false;
   pageIndex = 0;
 
-  pacienteSelecionado: Paciente | null = null;
+  pacienteSelecionado: PacienteLista | null = null;
   acaoRelacao: AcaoRelacao = 'vincular';
   modalRelacaoAberto = false;
 
@@ -57,7 +57,7 @@ export class PacientesListaComponent implements OnInit {
     telefone: ['']
   });
 
-  get pacientesFiltrados(): Paciente[] {
+  get pacientesFiltrados(): PacienteLista[] {
     const nomeFiltro = (this.filtros.value.nome || '').toLowerCase().trim();
     const emailFiltro = (this.filtros.value.email || '').toLowerCase().trim();
     const telefoneFiltro = (this.filtros.value.telefone || '').toLowerCase().trim();
@@ -78,7 +78,7 @@ export class PacientesListaComponent implements OnInit {
     return Math.max(1, Math.ceil(this.totalFiltrados / this.pageSize));
   }
 
-  get pacientesPagina(): Paciente[] {
+  get pacientesPagina(): PacienteLista[] {
     const inicio = this.pageIndex * this.pageSize;
     return this.pacientesFiltrados.slice(inicio, inicio + this.pageSize);
   }
@@ -110,7 +110,7 @@ export class PacientesListaComponent implements OnInit {
     this.carregarPacientes();
   }
 
-  verPerfil(paciente: Paciente): void {
+  verPerfil(paciente: PacienteLista): void {
     void this.router.navigate(['/pacientes', paciente.id, 'dados']);
   }
 
@@ -122,7 +122,7 @@ export class PacientesListaComponent implements OnInit {
       .listarPacientes()
       .pipe(finalize(() => undefined))
       .subscribe({
-        next: (lista: Paciente[]) => {
+        next: (lista: PacienteLista[]) => {
           this.pacientes = lista;
           this.pageIndex = 0;
           this.state = lista.length === 0 ? 'empty' : 'loaded';
@@ -142,7 +142,7 @@ export class PacientesListaComponent implements OnInit {
     this.modalAberto = false;
   }
 
-  abrirModalRelacao(paciente: Paciente, acao: AcaoRelacao): void {
+  abrirModalRelacao(paciente: PacienteLista, acao: AcaoRelacao): void {
     this.pacienteSelecionado = paciente;
     this.acaoRelacao = acao;
     this.modalRelacaoAberto = true;
