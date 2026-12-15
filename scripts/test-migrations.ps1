@@ -39,6 +39,10 @@ $v30 = Get-Content (Join-Path $migrations 'V30__remover_pedido_privacidade.sql')
 $v31 = Get-Content (Join-Path $migrations 'V31__integridade_escopo_clinico_e_precisao_consumo.sql') -Raw
 $v32 = Get-Content (Join-Path $migrations 'V32__identificar_reagendamento_consulta.sql') -Raw
 $v33 = Get-Content (Join-Path $migrations 'V33__foto_de_perfil.sql') -Raw
+$migracoesAposV33 = Get-ChildItem $migrations -Filter 'V*__*.sql' |
+    Where-Object { $_.Name -match '^V(\d+)__' -and [int]$Matches[1] -gt 33 } |
+    Sort-Object { [int]($_.Name -replace '^V(\d+)__.*', '$1') } |
+    ForEach-Object { Get-Content $_.FullName -Raw }
 $init = Get-Content (Join-Path $repo 'database/init.sql') -Raw
 
 $dadosLegadosCpfEPlano = @'
@@ -473,6 +477,36 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM Nutricionista WHERE email = 'novo@example.test' AND NOT email_confirmado) THEN
         RAISE EXCEPTION 'V25 must require confirmation for newly inserted nutritionists';
     END IF;
+END;
+`$`$;
+$($migracoesAposV33 -join "`n")
+DO `$`$
+DECLARE
+    inicial INTEGER;
+    edicao INTEGER;
+BEGIN
+    -- A V28 deixou um plano excluído e um novo rascunho na mesma consulta.
+    UPDATE plano_alimentar SET status = 'PUBLICADO'
+        WHERE id_consulta = 900027 AND status = 'RASCUNHO'
+        RETURNING id_plano INTO STRICT inicial;
+    INSERT INTO plano_alimentar (id_paciente, id_nutricionista, id_consulta, id_plano_anterior)
+        VALUES (900028, 1, 900027, inicial) RETURNING id_plano INTO edicao;
+    BEGIN
+        INSERT INTO plano_alimentar (id_paciente, id_nutricionista, id_consulta, id_plano_anterior)
+            VALUES (900028, 1, 900027, inicial);
+        RAISE EXCEPTION 'Aceitou duas edições diretas da mesma versão';
+    EXCEPTION WHEN unique_violation THEN NULL;
+    END;
+    UPDATE plano_alimentar SET status = 'SUBSTITUIDO' WHERE id_plano = inicial;
+    UPDATE plano_alimentar SET status = 'PUBLICADO' WHERE id_plano = edicao;
+    INSERT INTO plano_alimentar (id_paciente, id_nutricionista, id_consulta, id_plano_anterior)
+        VALUES (900028, 1, 900027, edicao);
+    BEGIN
+        INSERT INTO plano_alimentar (id_paciente, id_nutricionista, id_consulta)
+            VALUES (900028, 1, 900027);
+        RAISE EXCEPTION 'Aceitou dois planos iniciais na mesma consulta';
+    EXCEPTION WHEN unique_violation THEN NULL;
+    END;
 END;
 `$`$;
 ROLLBACK;

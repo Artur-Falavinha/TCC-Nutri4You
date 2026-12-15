@@ -30,6 +30,7 @@ Os domínios principais são contas, termos, relações clínicas, agenda, consu
 - Consultas duram 45 minutos. O estado de atendimento em andamento corresponde a `CONFIRMADA` com `iniciadaEm` preenchido; a conclusão usa `REALIZADA`.
 - O plano alimentar é elaborado pelo nutricionista. Rascunhos admitem preenchimento incompleto; publicar exige vigência válida, refeições com alimentos e nutrientes calculáveis e ausência de sobreposição indevida.
 - Um plano publicado não é editado diretamente. A edição vinculada cria um rascunho e, quando publicada, substitui o anterior com início no dia seguinte em São Paulo.
+- Uma consulta pode reunir várias versões do mesmo plano. A [V46](../backend/src/main/resources/db/migration/V46__versoes_plano_por_consulta.sql) limita a um o número de planos iniciais não excluídos por consulta. Cada edição preserva o paciente, o nutricionista e a consulta de origem. A [V41](../backend/src/main/resources/db/migration/V41__edicao_dieta_publicada.sql) permite um único sucessor direto por versão. Planos sem consulta continuam permitidos.
 - Substitutos alimentares são alternativas informativas; não alteram automaticamente consumo ou compras.
 - Exames passam por `PENDENTE`, `ENVIADO` e `ANALISADO`. O paciente não pode substituir ou remover o anexo depois da análise.
 

@@ -9,6 +9,7 @@ import com.nutri4you.backend.dto.PrescricaoDTO.RefeicaoRequest;
 import com.nutri4you.backend.email.AsyncEmailDispatcher;
 import com.nutri4you.backend.exception.PlanoConflitoException;
 import com.nutri4you.backend.exception.PlanoNaoEncontradoException;
+import com.nutri4you.backend.model.Consulta;
 import com.nutri4you.backend.model.Nutricionista;
 import com.nutri4you.backend.model.Paciente;
 import com.nutri4you.backend.model.RelacaoClinica;
@@ -17,7 +18,8 @@ import com.nutri4you.backend.repository.PacienteRepository;
 import com.nutri4you.backend.repository.RelacaoClinicaRepository;
 import com.nutri4you.backend.support.TestDataFactory;
 import jakarta.persistence.EntityManager;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -48,7 +50,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:edicao-dieta;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE")
-@DirtiesContext
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class EdicaoDietaPublicadaTest {
     @Autowired PrescricaoService prescricoes;
     @Autowired ConsumoRefeicaoService consumos;
@@ -62,8 +64,9 @@ class EdicaoDietaPublicadaTest {
     @MockitoBean Clock relogio;
     @MockitoBean AsyncEmailDispatcher emails;
 
-    @Test
-    void edicaoTransacionalPreservaHojeEAlternaNaMeiaNoiteDaClinica() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void edicaoTransacionalPreservaHojeEAlternaNaMeiaNoiteDaClinica(boolean comConsulta) throws Exception {
         LocalDate hoje = LocalDate.of(2026, 11, 27);
         LocalDate amanha = hoje.plusDays(1);
         LocalDate fim = hoje.plusDays(7);
@@ -83,8 +86,16 @@ class EdicaoDietaPublicadaTest {
                         carboidratos_100g, gordura_100g, disponivel_prescricao, catalogo_ativo)
                     values (3001, 'Arroz', 'arroz', 100, 5, 20, 1, true, true)
                     """).executeUpdate();
-            PlanoDTO rascunho = prescricoes.criar(autor, paciente.getId(), null, dados(hoje, fim, "100"));
+            Integer consultaId = null;
+            if (comConsulta) {
+                Consulta consulta = new Consulta(paciente, autor, hoje.atTime(9, 0));
+                em.persist(consulta);
+                consultaId = consulta.getId();
+            }
+            PlanoRequest dados = dados(hoje, fim, "100", consultaId);
+            PlanoDTO rascunho = prescricoes.criar(autor, paciente.getId(), null, dados);
             PlanoDTO original = prescricoes.publicar(autor, paciente.getId(), null, rascunho.id(), rascunho.versao());
+            assertThat(original.consultaId()).isEqualTo(consultaId);
             return new Cenario(autor, outro, paciente, original);
         });
         var original = prescricoes.buscar(cenario.autor(), cenario.paciente().getId(), null, cenario.original().id());
@@ -92,11 +103,20 @@ class EdicaoDietaPublicadaTest {
         consumos.marcar(cenario.paciente(), refeicaoId, new ConsumoRefeicaoService.Marcacao(hoje, true));
         prescricoes.marcar(cenario.paciente(), 3001, new CompraRequest(original.id(), 7, true));
 
-        var edicao = new EdicaoPublicadaRequest(original.versao(), dados(hoje, fim, "200"));
+        var edicao = new EdicaoPublicadaRequest(original.versao(), dados(hoje, fim, "200", null));
+        if (comConsulta) {
+            var outroPlano = dados(hoje, fim, "150", original.consultaId());
+            assertThatThrownBy(() -> prescricoes.criar(cenario.autor(), original.pacienteId(), null, outroPlano))
+                    .isInstanceOf(PlanoConflitoException.class);
+        }
+        var troca = new EdicaoPublicadaRequest(original.versao(), dados(hoje, fim, "200", -1));
+        assertThatThrownBy(() -> prescricoes.criarEdicao(cenario.autor(), original.pacienteId(), null, original.id(), troca))
+                .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> prescricoes.criarEdicao(cenario.outro(), cenario.paciente().getId(), null, original.id(), edicao))
                 .isInstanceOf(PlanoNaoEncontradoException.class);
         PlanoDTO rascunho = prescricoes.criarEdicao(cenario.autor(), cenario.paciente().getId(), null, original.id(), edicao);
         assertThat(rascunho.planoAnteriorId()).isEqualTo(original.id());
+        assertThat(rascunho.consultaId()).isEqualTo(original.consultaId());
         assertThat(rascunho.vigenciaInicio()).isEqualTo(amanha);
         assertThat(prescricoes.ativo(cenario.paciente()).refeicoes()).isEqualTo(original.refeicoes());
         assertThatThrownBy(() -> prescricoes.criarEdicao(cenario.autor(), cenario.paciente().getId(), null, original.id(), edicao))
@@ -139,6 +159,7 @@ class EdicaoDietaPublicadaTest {
 
         when(relogio.instant()).thenReturn(Instant.parse("2026-11-28T03:00:00Z"));
         assertThat(prescricoes.ativo(cenario.paciente()).id()).isEqualTo(rascunho.id());
+        assertThat(prescricoes.ativo(cenario.paciente()).consultaId()).isEqualTo(original.consultaId());
         assertThat(prescricoes.ativo(cenario.paciente()).vigenciaFim()).isEqualTo(fim);
         assertThat(prescricoes.compras(cenario.paciente(), 7).itens().getFirst().comprado()).isFalse();
         assertThatThrownBy(() -> prescricoes.marcar(cenario.paciente(), 3001, new CompraRequest(original.id(), 7, true)))
@@ -166,10 +187,10 @@ class EdicaoDietaPublicadaTest {
         }
     }
 
-    private PlanoRequest dados(LocalDate inicio, LocalDate fim, String gramas) {
+    private PlanoRequest dados(LocalDate inicio, LocalDate fim, String gramas, Integer consultaId) {
         return new PlanoRequest("Dieta", null, inicio, fim, null, null,
                 List.of(new RefeicaoRequest("Almoço", LocalTime.NOON,
-                        List.of(new ItemRequest(3001, new BigDecimal(gramas))))));
+                        List.of(new ItemRequest(3001, new BigDecimal(gramas))))), consultaId);
     }
 
     private record Cenario(Nutricionista autor, Nutricionista outro, Paciente paciente, PlanoDTO original) {}

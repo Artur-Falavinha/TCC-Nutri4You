@@ -15,7 +15,7 @@ public interface PlanoAlimentarRepository extends JpaRepository<PlanoAlimentar, 
     List<PlanoAlimentar> findByPaciente_IdAndStatus(Integer pacienteId, String status);
     Optional<PlanoAlimentar> findByIdAndPaciente_IdAndNutricionista_IdAndStatusNot(
             Integer id, Integer pacienteId, Integer nutricionistaId, String status);
-    boolean existsByConsulta_IdAndStatusNot(Integer consultaId, String status);
+    boolean existsByConsulta_IdAndPlanoAnteriorIsNullAndStatusNot(Integer consultaId, String status);
 
     boolean existsByPlanoAnterior_Id(Integer id);
 
