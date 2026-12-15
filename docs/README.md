@@ -11,6 +11,6 @@ Esta pasta descreve o funcionamento atual do repositório e as instruções nece
 | [Testes](testes.md) | Comandos de verificação e limites da validação automática |
 | [Privacidade](privacidade.md) | Acesso clínico, termos e conservação dos registros |
 
-O [artigo e a especificação técnica entregues](../Outras%20Documenta%C3%A7%C3%B5es/README.md) ficam separados dos guias de manutenção. Os PDFs são registros da entrega; os arquivos desta pasta acompanham o código.
+O [artigo e a especificação técnica](../Outras%20Documenta%C3%A7%C3%B5es/README.md) registram a revisão após a defesa. Os guias desta pasta acompanham a evolução do código.
 
 A evolução do projeto, os rascunhos e as decisões anteriores podem ser consultados no histórico Git. Para o esquema de dados executável, consulte as [migrações Flyway](../backend/src/main/resources/db/migration/).

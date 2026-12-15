@@ -37,7 +37,7 @@ O envio de e-mail usa `console` por padrão: códigos e links aparecem nos logs 
 | Configuração dos clientes | [Web e aplicativo](docs/clientes.md) |
 | Execução dos testes | [Testes](docs/testes.md) |
 | Controles de privacidade | [Privacidade](docs/privacidade.md) |
-| Artigo e especificação técnica entregues | [Documentos acadêmicos](Outras%20Documenta%C3%A7%C3%B5es/README.md) |
+| Artigo e especificação técnica revisados | [Documentos acadêmicos](Outras%20Documenta%C3%A7%C3%B5es/README.md) |
 
 ## Estrutura
 
@@ -46,7 +46,7 @@ O envio de e-mail usa `console` por padrão: códigos e links aparecem nos logs 
 - `mobile/`: aplicativo React Native com Expo SDK 58.
 - `database/`: SQL de inicialização do PostgreSQL.
 - `docs/`: documentação de execução e manutenção.
-- `Outras Documentações/`: PDFs acadêmicos entregues.
+- `Outras Documentações/`: PDFs revisados após a defesa.
 - `scripts/`: verificações e ferramentas auxiliares.
 
 ## Licenciamento
