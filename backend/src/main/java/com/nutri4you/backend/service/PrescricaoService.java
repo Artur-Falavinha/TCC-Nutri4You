@@ -96,7 +96,8 @@ public class PrescricaoService {
         Integer consultaId = request == null ? null : request.consultaId();
         Paciente paciente = acesso.exigirAcesso(autor, pacienteId);
         Consulta consulta = consultaLongitudinal(autor, pacienteId, consultaId);
-        if (consulta != null && planos.existsByConsulta_IdAndStatusNot(consulta.getId(), PlanoAlimentar.STATUS_EXCLUIDO)) {
+        if (consulta != null && planos.existsByConsulta_IdAndPlanoAnteriorIsNullAndStatusNot(
+                consulta.getId(), PlanoAlimentar.STATUS_EXCLUIDO)) {
             throw new PlanoConflitoException("Consulta já possui um plano alimentar.");
         }
         PlanoAlimentar plano = new PlanoAlimentar(paciente, autor, consulta);
