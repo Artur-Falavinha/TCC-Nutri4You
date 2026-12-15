@@ -49,7 +49,10 @@ describe('RegisterComponent', () => {
     expect(navegar).not.toHaveBeenCalled();
     tela.componentInstance.submit();
     tela.detectChanges();
-    documento.querySelector<HTMLButtonElement>('dialog .ui-button--primary')!.click();
+    const confirmar = Array.from(documento.querySelectorAll<HTMLButtonElement>('dialog button'))
+      .find(botao => botao.textContent?.includes('Confirmo e quero continuar'));
+    expect(confirmar).toBeDefined();
+    confirmar!.click();
     expect(cadastro.saveDraft).toHaveBeenCalledOnceWith({
       nome: 'Nutri Teste', crn: 'CRN8-12345', email: 'nutri@teste.com',
       termsAccepted: true, versaoTermos: VERSAO_TERMOS
