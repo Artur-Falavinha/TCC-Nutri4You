@@ -66,6 +66,10 @@ Decisões e alterações que exigem `versao` devem enviar o valor atual retornad
 - `/usuarios/me/exames`: exames do paciente; o subrecurso `/{id}/arquivo` recebe o anexo.
 - `/gestao-pacientes/{pacienteId}/exames/{id}/analise`: parecer do nutricionista.
 
+Na criação do plano, `consultaId` é opcional e deve identificar uma consulta longitudinal do paciente com o nutricionista autenticado. Cada consulta admite um único plano inicial não excluído. Tentar criar outro retorna HTTP 409.
+
+Em `POST .../{id}/edicao`, a nova versão herda a consulta do plano anterior mesmo quando o cliente omite `plano.consultaId`. Informar uma consulta diferente na edição ou na atualização do rascunho retorna HTTP 400. Se já houver uma edição direta, a API retorna HTTP 409. Para retomar o rascunho, use o `rascunhoEdicaoId` informado no plano original.
+
 Rascunhos podem ser removidos fisicamente. Planos publicados envolvidos em edições ou já substituídos têm exclusão bloqueada para preservar o histórico. O parâmetro legado `atendimentoId` deve ser omitido nos contratos de prescrição e exames.
 
 ## Notificações
