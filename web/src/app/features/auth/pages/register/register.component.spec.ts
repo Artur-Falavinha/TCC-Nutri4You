@@ -37,6 +37,19 @@ describe('RegisterComponent', () => {
 
     aceite.click();
     tela.componentInstance.submit();
+    tela.detectChanges();
+    const dialogo = documento.querySelector<HTMLDialogElement>('dialog')!;
+    expect(dialogo.open).toBeTrue();
+    expect(dialogo.textContent).toContain('CRN-8 12345');
+    expect(dialogo.textContent).toContain('sanções legais');
+    dialogo.querySelector<HTMLButtonElement>('.ui-button--secondary')!.click();
+    tela.detectChanges();
+    expect(documento.querySelector('dialog')).toBeNull();
+    expect(cadastro.saveDraft).not.toHaveBeenCalled();
+    expect(navegar).not.toHaveBeenCalled();
+    tela.componentInstance.submit();
+    tela.detectChanges();
+    documento.querySelector<HTMLButtonElement>('dialog .ui-button--primary')!.click();
     expect(cadastro.saveDraft).toHaveBeenCalledOnceWith({
       nome: 'Nutri Teste', crn: 'CRN8-12345', email: 'nutri@teste.com',
       termsAccepted: true, versaoTermos: VERSAO_TERMOS

@@ -42,3 +42,14 @@
     </form>
   </app-auth-form-card>
 </app-auth-page-layout>
+
+@if (confirmandoRegistro) {
+  <app-dialogo-confirmacao
+    titulo="Confirme seu registro profissional"
+    [descricao]="'Você confirma que o registro ' + form.controls.crn.value + ' é seu e está regular? Exercer ou anunciar a profissão de nutricionista sem habilitação pode resultar em sanções legais. Você é responsável pela veracidade dos dados informados.'"
+    voltar="Revisar dados"
+    confirmar="Confirmo e quero continuar"
+    (fechar)="confirmandoRegistro = false"
+    (confirmado)="confirmarRegistro()"
+  />
+}
