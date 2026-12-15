@@ -6,7 +6,9 @@ O paciente consulta seus próprios dados. O nutricionista depende do vínculo at
 
 ## Termos e titular
 
-O cadastro registra o aceite da versão dos termos e sua data. O PDF e o aceite podem ser consultados pela área de privacidade. A declaração de validade do CRN também integra o fluxo do nutricionista.
+O cadastro registra a versão dos termos aceitos e a data do aceite. A área de privacidade permite consultar ambos e o PDF. Antes de definir a senha, o nutricionista confirma em uma janela do portal que o CRN informado é seu e está regular. O aviso informa a responsabilidade pelos dados e as possíveis sanções legais. A API exige a declaração e rejeita registros duplicados. A titularidade permanece sem verificação externa.
+
+O convite pode partir de qualquer perfil. A busca por CPF ou e-mail exato permite confirmar a existência de uma conta e devolve apenas o identificador e o nome. A lista de pacientes vinculados omite o CPF. Para consultar esse dado no portal, o profissional precisa abrir a ficha com vínculo ativo. O critério de busca ainda passa na URL da requisição e deve ser omitido dos registros de acesso.
 
 A interface encaminha pedidos relativos aos dados pessoais aos canais externos informados no aviso. O aplicativo não implementa acompanhamento de protocolos, exclusão automática ou anonimização programada.
 

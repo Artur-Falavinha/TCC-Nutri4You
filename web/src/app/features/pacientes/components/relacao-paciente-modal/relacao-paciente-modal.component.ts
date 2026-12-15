@@ -2,7 +2,7 @@ import { Component, EventEmitter, Input, Output, inject } from '@angular/core';
 import { finalize } from 'rxjs';
 
 import { PacientesService } from '../../../../core/services/pacientes.service';
-import { Paciente } from '../../../../core/models/paciente.models';
+import { PacienteResumo } from '../../../../core/models/paciente.models';
 import { ApiErrorResponse } from '../../../../core/models/api-response.model';
 import { DialogoConfirmacaoComponent } from '../../../../shared/components/dialogo-confirmacao/dialogo-confirmacao.component';
 
@@ -14,7 +14,7 @@ export type AcaoRelacao = 'vincular' | 'desvincular';
   templateUrl: './relacao-paciente-modal.component.html'
 })
 export class RelacaoPacienteModalComponent {
-  @Input({ required: true }) paciente!: Paciente;
+  @Input({ required: true }) paciente!: PacienteResumo;
   @Input({ required: true }) acao!: AcaoRelacao;
   @Output() fechar = new EventEmitter<void>();
   @Output() concluido = new EventEmitter<string>();

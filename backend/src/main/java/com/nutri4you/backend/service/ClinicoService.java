@@ -8,7 +8,7 @@ import com.nutri4you.backend.dto.ConsumoProgressoDTO;
 import com.nutri4you.backend.dto.ContagemDTO;
 import com.nutri4you.backend.dto.DashboardPacienteDTO;
 import com.nutri4you.backend.dto.HistoricoResponse;
-import com.nutri4you.backend.dto.PacienteResponseDTO;
+import com.nutri4you.backend.dto.PacienteListaDTO;
 import com.nutri4you.backend.dto.PrescricaoDTO.Nutrientes;
 import com.nutri4you.backend.model.AvaliacaoAntropometrica;
 import com.nutri4you.backend.model.Consulta;
@@ -240,7 +240,7 @@ public class ClinicoService {
                 .toList();
         List<ContagemDTO> semana = contarSemana(daSemana);
         List<ContagemDTO> meses = contarMeses(mesAtual, ano);
-        List<PacienteResponseDTO> pacientes = gestaoPacienteService.listarParaNutricionista(nutricionista);
+        List<PacienteListaDTO> pacientes = gestaoPacienteService.listarParaNutricionista(nutricionista);
         return new AgendaResponse(
                 consultasDeHoje,
                 semana,
@@ -282,11 +282,11 @@ public class ClinicoService {
         return meses;
     }
 
-    private List<ContagemDTO> contarSexo(List<PacienteResponseDTO> pacientes) {
+    private List<ContagemDTO> contarSexo(List<PacienteListaDTO> pacientes) {
         int masculino = 0;
         int feminino = 0;
         int naoInformado = 0;
-        for (PacienteResponseDTO paciente : pacientes) {
+        for (PacienteListaDTO paciente : pacientes) {
             String sexo = paciente.sexo() == null ? "" : paciente.sexo().trim();
             if (sexo.equalsIgnoreCase("Masculino")) {
                 masculino++;
@@ -305,9 +305,9 @@ public class ClinicoService {
         return fatias;
     }
 
-    private List<ContagemDTO> contarIdade(List<PacienteResponseDTO> pacientes, LocalDate hoje) {
+    private List<ContagemDTO> contarIdade(List<PacienteListaDTO> pacientes, LocalDate hoje) {
         int[] quantidades = new int[FAIXAS.length];
-        for (PacienteResponseDTO paciente : pacientes) {
+        for (PacienteListaDTO paciente : pacientes) {
             if (paciente.dataNascimento() == null) {
                 continue;
             }

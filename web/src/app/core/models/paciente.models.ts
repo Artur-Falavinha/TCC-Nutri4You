@@ -1,17 +1,16 @@
-export interface Paciente {
+export interface PacienteResumo {
   id: number;
   nome: string;
+}
+
+export interface PacienteLista extends PacienteResumo {
   email: string;
-  cpf?: string;
   dataNascimento?: string;
   sexo?: string;
   telefone?: string;
   relacaoAtiva?: boolean;
 }
 
-export interface PacienteResumo {
-  id: number;
-  nome: string;
-  email: string;
+export interface Paciente extends PacienteLista {
   cpf?: string;
 }

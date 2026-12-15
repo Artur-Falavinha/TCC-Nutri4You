@@ -2,15 +2,14 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 
 import { ApiService } from './api.service';
-import { Paciente, PacienteResumo } from '../models/paciente.models';
+import { Paciente, PacienteLista, PacienteResumo } from '../models/paciente.models';
 
 @Injectable({ providedIn: 'root' })
 export class PacientesService {
   private readonly api = inject(ApiService);
 
-  /** Pacientes visíveis ao nutricionista: relação ativa ou consulta. */
-  listarPacientes(): Observable<Paciente[]> {
-    return this.api.get<Paciente[]>('/gestao-pacientes');
+  listarPacientes(): Observable<PacienteLista[]> {
+    return this.api.get<PacienteLista[]>('/gestao-pacientes');
   }
 
   /** Busca um paciente já cadastrado por exatamente um critério. */

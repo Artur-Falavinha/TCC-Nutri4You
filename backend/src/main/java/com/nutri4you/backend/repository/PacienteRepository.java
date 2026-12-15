@@ -2,6 +2,7 @@ package com.nutri4you.backend.repository;
 
 
 
+import com.nutri4you.backend.dto.PacienteListaDTO;
 import com.nutri4you.backend.model.Paciente;
 
 import com.nutri4you.backend.model.StatusRelacaoClinica;
@@ -53,7 +54,9 @@ public interface PacienteRepository extends JpaRepository<Paciente, Integer> {
 
     @Query("""
 
-            SELECT DISTINCT p FROM Paciente p
+            SELECT new com.nutri4you.backend.dto.PacienteListaDTO(
+                p.id, p.nome, p.email, p.telefone, p.sexo, p.dataNascimento, true)
+            FROM Paciente p
 
             WHERE EXISTS (
 
@@ -71,7 +74,7 @@ public interface PacienteRepository extends JpaRepository<Paciente, Integer> {
 
             """)
 
-    List<Paciente> findVisiveisParaNutricionista(
+    List<PacienteListaDTO> findVisiveisParaNutricionista(
 
             @Param("nutricionistaId") Integer nutricionistaId,
 

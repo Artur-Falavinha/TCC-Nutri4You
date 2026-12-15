@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 
 import { AuthFormCardComponent } from '../../../../shared/components/auth-form-card/auth-form-card.component';
 import { AuthPageLayoutComponent } from '../../../../shared/components/auth-page-layout/auth-page-layout.component';
+import { DialogoConfirmacaoComponent } from '../../../../shared/components/dialogo-confirmacao/dialogo-confirmacao.component';
 import { UiButtonComponent } from '../../../../shared/components/ui-button/ui-button.component';
 import { UiCheckboxComponent } from '../../../../shared/components/ui-checkbox/ui-checkbox.component';
 import { UiInputComponent } from '../../../../shared/components/ui-input/ui-input.component';
@@ -19,6 +20,7 @@ import { URL_TERMOS, VERSAO_TERMOS } from '../../../privacidade/privacidade.comp
     ReactiveFormsModule,
     AuthPageLayoutComponent,
     AuthFormCardComponent,
+    DialogoConfirmacaoComponent,
     UiInputComponent,
     UiCheckboxComponent,
     UiButtonComponent,
@@ -38,6 +40,7 @@ export class RegisterComponent {
   private readonly aceiteAnterior = this.dadosAnteriores?.versaoTermos === VERSAO_TERMOS
     && this.dadosAnteriores.termsAccepted;
   submitted = false;
+  confirmandoRegistro = false;
 
   form = this.fb.nonNullable.group({
     nome: [this.dadosAnteriores?.nome ?? '', [Validators.required, Validators.minLength(3)]],
@@ -58,6 +61,18 @@ export class RegisterComponent {
       return;
     }
 
+    this.confirmandoRegistro = true;
+  }
+
+  confirmarRegistro(): void {
+    if (!this.confirmandoRegistro) return;
+    this.confirmandoRegistro = false;
+    const confirmacao = this.registerFlow.getEmailConfirmado();
+    if (!confirmacao || confirmacao.email !== this.emailConfirmado) {
+      void this.router.navigate(['/cadastro']);
+      return;
+    }
+    if (this.form.invalid) return;
     const draft = this.form.getRawValue();
     this.registerFlow.saveDraft({
       ...draft,
